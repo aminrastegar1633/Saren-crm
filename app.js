@@ -1,7 +1,7 @@
 'use strict';
 const KEY='saren-crm-v1';
 const SHOP={addr:'بین احمد آباد ۱ و ۳ جنب پل هوایی فروشگاه +۳۶۰ پلاک ۱۰۱',tel:'09154842856'};
-const empty=()=>({customers:[],items:[],sales:[],deals:[],seq:1000,lastBackup:null});
+const empty=()=>({customers:[],items:[],sales:[],deals:[],tasks:[],seq:1000,lastBackup:null});
 let db;
 try{db=Object.assign(empty(),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){db=empty()}
 function save(){
@@ -54,7 +54,7 @@ document.addEventListener('input',e=>{
 });
 
 /* icons */
-const PATHS={home:'M3 11l9-8 9 8M5 10v10h14V10',customers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4a3.5 3.5 0 0 1 0 6.5M21 20v-2a4 4 0 0 0-3-3.8',pipeline:'M3 4h18l-7 8v7l-4 2v-9z',sales:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',stock:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M11 18h2',tasks:'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',backup:'M12 3v12M7 10l5 5 5-5M4 21h16',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3'};
+const PATHS={home:'M3 11l9-8 9 8M5 10v10h14V10',customers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4a3.5 3.5 0 0 1 0 6.5M21 20v-2a4 4 0 0 0-3-3.8',pipeline:'M3 4h18l-7 8v7l-4 2v-9z',sales:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',stock:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M11 18h2',tasks:'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',backup:'M12 3v12M7 10l5 5 5-5M4 21h16',plus:'M12 5v14M5 12h14',more:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3'};
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[k]}"/></svg>`;
 const avatar=n=>`<span class="avatar">${esc([...String(n||'؟').trim()][0])}</span>`;
 
@@ -68,16 +68,36 @@ function field([k,label,type,val,opts]){
   const money_=type==='money';
   return `<label>${label}<input name="${k}" type="${money_?'text':type||'text'}" ${money_?'inputmode="numeric"':''} value="${esc(val)}"></label>`;
 }
-function form(title,fields,onSave,extra=''){
-  open(`<h3>${title}</h3><form>${fields.map(field).join('')}<button class="btn">ذخیره</button></form>${extra}`);
-  dlg.querySelector('form').onsubmit=e=>{
+const DRAFT='saren-draft:';
+const store={get:k=>{try{return JSON.parse(localStorage.getItem(DRAFT+k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(DRAFT+k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(DRAFT+k)}catch(e){}}};
+// key: keeps a draft while typing. auto: an edit of an existing record, saved when the sheet closes.
+function form(title,fields,onSave,extra='',key='',auto=false){
+  open(`<h3>${title}</h3>${auto?'<p class="muted">تغییرات با بستن این صفحه خودکار ذخیره می‌شود.</p>':''}<form>${fields.map(field).join('')}<button class="btn wide">ذخیره</button></form>${extra}`);
+  const f=dlg.querySelector('form'),draft=key&&store.get(key);
+  if(draft){
+    Object.entries(draft).forEach(([k,v])=>{const el=f.elements[k];if(el&&el.type!=='hidden')el.value=v});
+    f.dataset.dirty='1';toast('نوشته‌ی ذخیره‌نشده‌ی قبلی برگشت');
+  }
+  f.dataset.auto=auto?'1':'';
+  f.oninput=()=>{f.dataset.dirty='1';if(key)store.set(key,Object.fromEntries(new FormData(f)))};
+  f.onsubmit=e=>{
     e.preventDefault();
-    const v=Object.fromEntries(new FormData(e.target));
+    const v=Object.fromEntries(new FormData(f));
     const err=onSave(v);
     if(err)return toast(err);
-    if(save()){toast('ذخیره شد');render()}
+    if(save()){f.dataset.dirty='';if(key)store.del(key);toast('ذخیره شد');render()}
   };
 }
+function closeSheet(){
+  const f=dlg.querySelector('form');
+  if(f&&f.dataset.auto&&f.dataset.dirty){
+    f.requestSubmit();
+    // invalid input: stay open once so it can be fixed; the draft is kept either way
+    if(f.dataset.dirty){f.dataset.dirty='';return}
+    setTimeout(()=>dlg.close(),20);
+  }else dlg.close();
+}
+dlg.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
 
 /* customers */
 const SOURCES=['دایرکت اینستاگرام','تلگرام','تماس','حضوری','معرفی'].map(x=>[x,x]);
@@ -89,7 +109,7 @@ function editCustomer(c){
     if(v.phone&&db.customers.some(o=>o.phone===v.phone&&o.id!==n.id))return 'این شماره قبلاً ثبت شده';
     let o=c;if(o)Object.assign(o,v);else db.customers.push(o={id:id(),follow:[],created:iso(),...v});
     setTimeout(()=>showCustomer(o.id));
-  });
+  },'',c?'customer:'+c.id:'new-customer',!!c);
 }
 function tags(c){
   const sales=db.sales.filter(x=>x.customer===c.id),t=[];
@@ -145,21 +165,50 @@ function editDeal(d,customer){
     v.budget=num(v.budget);v.stage=+v.stage;
     if(d)Object.assign(d,v);else db.deals.push({id:id(),created:iso(),...v});
     dlg.close();
-  },(match_.length?'<h3>پیشنهاد از انبار با این بودجه</h3>'+match_.map(x=>`<div class="card row"><span>${esc(itemName(x))}</span><span>${money(x.price)}</span></div>`).join(''):'')+(d?`<div class="actions"><button class="btn red" data-a="delDeal" data-id="${d.id}">حذف فرصت</button></div>`:''));
+  },(match_.length?'<h3>پیشنهاد از انبار با این بودجه</h3>'+match_.map(x=>`<div class="card row"><span>${esc(itemName(x))}</span><span>${money(x.price)}</span></div>`).join(''):'')+(d?`<div class="actions"><button class="btn red" data-a="delDeal" data-id="${d.id}">حذف فرصت</button></div>`:''),d?'deal:'+d.id:'new-deal'+(customer||''),!!d);
 }
 function board(){
   return `<div class="row top"><button class="btn" data-a="newDeal">+ فرصت فروش</button></div><div class="board">${STAGES.map((t,i)=>{const l=db.deals.filter(d=>d.stage===i);return `<section data-stage="${i}"><h3>${t} <span class="tag">${fa(l.length)}</span></h3><div class="muted">${money(l.reduce((a,d)=>a+d.budget,0))}</div>${l.map(dealCard).join('')}</section>`}).join('')}</div>`;
 }
 
 /* tasks */
+const REPEAT={0:'بدون تکرار',1:'هر روز',7:'هر هفته',30:'هر ۳۰ روز'};
 function taskCard({c,f}){
-  return `<div class="card row"><span class="tap" data-a="customer" data-id="${c.id}">${esc(f.text)}<br><span class="muted">${esc(c.name)} · ${jd(f.date)}</span></span><button class="btn alt" data-a="done" data-id="${c.id}" data-f="${f.id}">انجام شد</button></div>`;
+  return `<div class="card task"><button class="check" data-a="done" data-id="${c?c.id:''}" data-f="${f.id}" aria-label="انجام شد"></button><div class="tap" data-a="${c?'customer':'editTask'}" data-id="${c?c.id:f.id}">${esc(f.text)}<div class="muted">${c?esc(c.name):'کار من'} · ${jd(f.date)}${+f.repeat?' · '+REPEAT[f.repeat]:''}${f.high?' <span class="tag red">مهم</span>':''}</div></div></div>`;
 }
-const openTasks=()=>db.customers.flatMap(c=>c.follow.filter(f=>!f.done).map(f=>({c,f}))).sort((a,b)=>a.f.date.localeCompare(b.f.date));
+const openTasks=()=>[...db.customers.flatMap(c=>c.follow.filter(f=>!f.done).map(f=>({c,f}))),...db.tasks.filter(f=>!f.done).map(f=>({c:null,f}))].sort((a,b)=>a.f.date.localeCompare(b.f.date)||!!b.f.high-!!a.f.high);
+function editTask(t){
+  const n=t||{};
+  const when=[...(t?[['keep','همان تاریخ قبلی ('+jd(t.date)+')']]:[]),['0','امروز'],['1','فردا'],['7','هفته بعد'],['-1','تاریخ دلخواه']];
+  form(t?'ویرایش کار':'کار جدید',[['text','چه کاری؟ *','text',n.text],['when','کی؟','select',when[0][0],when],['date','تاریخ دلخواه','date',''],['repeat','تکرار','select',String(n.repeat||0),Object.entries(REPEAT)],['high','اولویت','select',n.high?'1':'',[['','عادی'],['1','مهم']]]],v=>{
+    if(!v.text.trim())return 'عنوان کار را بنویسید';
+    if(v.when==='-1'&&(!v.date||v.date==='invalid'))return 'تاریخ را کامل انتخاب کنید';
+    const o={text:v.text.trim(),repeat:+v.repeat,high:!!v.high,date:v.when==='keep'?t.date:v.when==='-1'?v.date:addDays(+v.when)};
+    if(t)Object.assign(t,o);else db.tasks.push({id:id(),done:false,...o});
+    dlg.close();
+  },t?`<div class="actions"><button class="btn red" data-a="delTask" data-id="${t.id}">حذف کار</button></div>`:'',t?'task:'+t.id:'new-task',!!t);
+}
+function finishTask(f){
+  f.done=true;f.doneAt=iso();
+  // a repeating task schedules its next turn from today
+  if(+f.repeat)db.tasks.push({id:id(),text:f.text,repeat:f.repeat,high:f.high,done:false,date:addDays(+f.repeat)});
+}
 function tasks(){
-  const t=openTasks(),now=iso();
-  return [['عقب‌افتاده',x=>x.f.date<now],['امروز',x=>x.f.date===now],['پیش رو',x=>x.f.date>now]].map(([h,fn])=>`<h3>${h}</h3>${t.filter(fn).map(taskCard).join('')||'<p class="muted">موردی نیست.</p>'}`).join('');
+  const t=openTasks(),now=iso(),done=db.tasks.filter(x=>x.done).slice(-10).reverse();
+  return `<form id="quickTask"><input name="text" placeholder="کار امروز… مثلاً تمیز کردن ویترین" autocomplete="off"><button class="btn">افزودن</button></form>
+  <button class="btn alt wide" data-a="newTask">+ کار با تاریخ و تکرار</button>`+
+  [['عقب‌افتاده',x=>x.f.date<now],['امروز',x=>x.f.date===now],['پیش رو',x=>x.f.date>now]].map(([h,fn])=>{const l=t.filter(fn);return l.length?`<h3>${h} <span class="tag">${fa(l.length)}</span></h3>${l.map(taskCard).join('')}`:''}).join('')+
+  (t.length?'':'<p class="empty">کار بازی ندارید.</p>')+
+  (done.length?'<h3>انجام‌شده‌های من</h3>'+done.map(x=>`<div class="card row done"><span>${esc(x.text)}</span><button class="btn alt" data-a="delTask" data-id="${x.id}">حذف</button></div>`).join(''):'');
 }
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='quickTask')return;
+  e.preventDefault();
+  const text=e.target.text.value.trim();
+  if(!text)return toast('کار را بنویسید');
+  db.tasks.push({id:id(),text,date:iso(),repeat:0,high:false,done:false});
+  if(save()){render();toast('ذخیره شد')}
+});
 
 /* reports */
 function bars(rows,fmt){
@@ -212,7 +261,7 @@ function editItem(x){
     if(v.imei&&db.items.some(o=>o.imei===v.imei&&o.id!==n.id&&!o.sold))return 'این IMEI در انبار موجود است';
     if(x)Object.assign(x,v);else for(let k=0;k<qty;k++)db.items.push({id:id(),sold:false,added:iso(),...v});
     dlg.close();
-  },x&&!x.sold?`<div class="actions"><button class="btn red" data-a="delItem" data-id="${x.id}">حذف از انبار</button></div>`:'');
+  },x&&!x.sold?`<div class="actions"><button class="btn red" data-a="delItem" data-id="${x.id}">حذف از انبار</button></div>`:'',x?'item:'+x.id:'new-item',!!x);
 }
 
 /* sales */
@@ -300,6 +349,8 @@ async function importData(file){
     if(!confirm('اطلاعات فعلی این دستگاه با فایل پشتیبان جایگزین شود؟'))return;
     d.deals=Array.isArray(d.deals)?d.deals:[];
     if(!d.deals.every(x=>ok(x.id)&&ok(x.customer)&&[0,1,2,3,4].includes(x.stage)&&Number.isFinite(x.budget)))throw 0;
+    d.tasks=Array.isArray(d.tasks)?d.tasks:[];
+    if(!d.tasks.every(x=>ok(x.id)&&typeof x.date==='string'&&/^[\d-]+$/.test(x.date)&&[0,1,7,30].includes(x.repeat||0)))throw 0;
     db=Object.assign(empty(),d);if(save()){render();toast('بازیابی شد')}
   }catch(e){toast('فایل پشتیبان معتبر نیست')}
 }
@@ -336,7 +387,7 @@ function home(){
   const tasksNow=openTasks().filter(x=>x.f.date<=today);
   const debts=db.sales.filter(s=>due(s)>0&&s.dueDate&&s.dueDate<=today);
   const tests=testsEnding(),open_=db.deals.filter(isOpen);
-  const stat=(k,t,v,go)=>`<div class="card stat tap" data-a="go" data-id="${go}">${icon(k)}<span class="muted">${t}</span><b>${v}</b></div>`;
+  const stat=(k,t,v,go)=>`<div class="card stat tap c-${k}" data-a="go" data-id="${go}">${icon(k)}<span class="muted">${t}</span><b>${v}</b></div>`;
   const quick=(a,k,t)=>`<button data-a="${a}">${icon(k)}<span>${t}</span></button>`;
   const block=(t,rows,none)=>`<div class="card"><h3>${t}</h3>${rows||`<p class="muted">${none}</p>`}</div>`;
   const hour=new Date().getHours();
@@ -367,7 +418,9 @@ function search(){
 }
 function render(){
   $('#title').textContent=TABS[tab];
-  $('#nav').innerHTML=Object.entries(TABS).map(([k,t])=>`<button class="${k===tab?'on':''}" data-a="go" data-id="${k}">${icon(k)}<span>${t}</span></button>`).join('');
+  const btn=k=>`<button class="${k===tab?'on':''} ${['home','customers','tasks'].includes(k)?'':'extra'}" style="order:${['home','customers','','tasks'].indexOf(k)+1||9}" data-a="go" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`;
+  const inMore=!['home','customers','tasks'].includes(tab);
+  $('#nav').innerHTML=Object.keys(TABS).map(btn).join('')+`<button class="fab" style="order:3" data-a="add" aria-label="افزودن">${icon('plus')}</button><button class="more ${inMore?'on':''}" style="order:8" data-a="more">${icon('more')}<span>بیشتر</span></button>`;
   const v=$('#view');
   if(tab==='home')v.innerHTML=home();
   else if(tab==='pipeline')v.innerHTML=board();
@@ -383,9 +436,19 @@ function render(){
   clock();
 }
 const actions={
-  go:i=>{tab=i;q='';render();scrollTo(0,0)},close:()=>dlg.close(),
+  go:i=>{tab=i;q='';render();scrollTo(0,0)},close:closeSheet,
   newCustomer:()=>editCustomer(),customer:showCustomer,editCustomer:i=>editCustomer(cust(i)),follow:addFollow,
-  done:(i,el)=>{cust(i).follow.find(f=>f.id===el.dataset.f).done=true;cust(i).follow.find(f=>f.id===el.dataset.f).doneAt=iso();save();render();if(dlg.open)showCustomer(i)},
+  done:(i,el)=>{
+    if(i){const f=cust(i).follow.find(f=>f.id===el.dataset.f);f.done=true;f.doneAt=iso()}
+    else finishTask(db.tasks.find(t=>t.id===el.dataset.f));
+    const inSheet=dlg.contains(el);
+    if(save()){render();toast('انجام شد');if(inSheet&&i)showCustomer(i)}
+  },
+  newTask:()=>editTask(),editTask:i=>editTask(db.tasks.find(t=>t.id===i)),
+  delTask:i=>{if(confirm('این کار حذف شود؟')){db.tasks=db.tasks.filter(t=>t.id!==i);store.del('task:'+i);save();if(dlg.open)dlg.close();render()}},
+  add:()=>open(`<h3>افزودن</h3><div class="quick sheet">${[['newSale','sales','فروش'],['newCustomer','customers','مشتری'],['newItem','stock','کالا'],['newDeal','pipeline','فرصت'],['newTask','tasks','کار من']].map(([a,k,t])=>`<button data-a="${a}">${icon(k)}<span>${t}</span></button>`).join('')}</div>`),
+  more:()=>open(`<h3>بیشتر</h3><div class="quick sheet">${['pipeline','sales','stock','reports','backup'].map(k=>`<button data-a="goClose" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`).join('')}</div>`),
+  goClose:i=>{dlg.close();actions.go(i)},
   message,copy,sms:i=>location.href=`sms:${cust(i).phone}?body=${encodeURIComponent($('#msg').value)}`,
   telegram:i=>{copy();window.open('https://t.me/+'+intl(cust(i).phone),'_blank','noopener')},
   newDeal:i=>editDeal(null,i),deal:i=>editDeal(db.deals.find(d=>d.id===i)),
