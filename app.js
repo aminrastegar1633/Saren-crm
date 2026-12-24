@@ -264,6 +264,138 @@ function editItem(x){
   },x&&!x.sold?`<div class="actions"><button class="btn red" data-a="delItem" data-id="${x.id}">حذف از انبار</button></div>`:'',x?'item:'+x.id:'new-item',!!x);
 }
 
+/* bulk add from pasted text: one product per line, price at the end */
+const amount=(t,unit)=>{
+  let v=en(t).replace(/[,٬\s]/g,'').replace('٫','.');
+  if((v.match(/\./g)||[]).length>1)v=v.replace(/\./g,'');
+  const n=Number(v);
+  if(!Number.isFinite(n)||n<=0)return 0;
+  return Math.round(n<100000?n*unit:n);   // 100,000 and above is already in toman
+};
+function parseBulk(text,o){
+  const seen=new Set(db.items.filter(x=>!x.sold&&x.imei).map(x=>x.imei));
+  return text.split('\n').map(l=>l.trim()).filter(Boolean).map(raw=>{
+    let line=en(raw),qty=1,imei='';
+    line=line.replace(/(?:[×*]\s*(\d{1,3})|تعداد\s*(\d{1,3}))/,(m,a,b)=>{qty=+(a||b)||1;return ' '});
+    line=line.replace(/(?<!\d)\d{14,16}(?!\d)/,m=>{imei=m;return ' '});
+    let name,prices;
+    if(line.includes('=')){[name,...prices]=line.split('=')}
+    else{const m=line.match(/^(.*\S)\s+([\d.,٬٫]+)\s*(?:میلیون)?\s*(?:تومان|تومن)?$/);[name,prices]=m?[m[1],[m[2]]]:[line,[]]}
+    const [model,storage='',color='']=name.split('|').map(x=>x.replace(/\s+/g,' ').replace(/[\s:\-–،]+$/,'').trim());
+    const values=prices.map(x=>amount(x.replace(/میلیون|تومان|تومن/g,''),o.unit));
+    let buy=0,price=0,error='';
+    if(values.length>1)[buy,price]=values;
+    else if(o.role==='buy'){buy=values[0]||0;price=buy?buy+(o.percent?Math.round(buy*o.markup/100):amount(o.markup,o.unit)):0}
+    else price=values[0]||0;
+    if(!model)error='مدل ندارد';
+    else if(!values.length||values.some(v=>!v))error='قیمت پیدا نشد';
+    else if(imei&&qty>1)error='کالای IMEIدار باید تکی باشد';
+    else if(imei&&seen.has(imei))error='IMEI تکراری';
+    if(imei&&!error)seen.add(imei);
+    return {raw,model,storage,color,imei,qty:Math.min(qty,200),buy,price,error};
+  });
+}
+function bulkAdd(){
+  const saved=store.get('bulk')||{};
+  open(`<h3>افزودن گروهی محصول</h3>
+  <p class="muted">هر محصول در یک خط و قیمت آخر خط. مثال:</p>
+  <p class="muted" dir="ltr"><bdi>iPhone 13 128 مشکی 55</bdi><br><bdi>Galaxy A56 8/256 32.5 ×3</bdi><br><bdi>POCO X8 Pro = 28 = 31</bdi></p><p class="muted">×3 یعنی سه عدد. دو قیمت با = یعنی خرید و بعد فروش.</p>
+  <form id="bulk">${field(['cat','دسته','select',saved.cat||'گوشی',CATS])}${field(['cond','وضعیت','select',saved.cond||'نو',CONDS])}
+  ${field(['unit','واحد قیمت','select',saved.unit||'1000000',[['1000000','میلیون تومان'],['1000','هزار تومان'],['1','تومان']]])}
+  ${field(['role','قیمت داخل متن، قیمتِ…','select',saved.role||'buy',[['buy','خرید است (سود اضافه شود)'],['sell','فروش است']]])}
+  ${field(['markup','سود روی هر کالا (به همان واحد، یا درصد)','text',saved.markup||''])}
+  ${field(['kind','نوع سود','select',saved.kind||'',[['','مبلغ ثابت'],['1','درصد']]])}
+  <label>لیست محصولات<textarea name="text" rows="8" dir="auto">${esc(saved.text||'')}</textarea></label></form>
+  <div id="preview"></div><button class="btn wide" id="bulkGo" disabled>افزودن به انبار</button>`);
+  const f=$('#bulk'),go=$('#bulkGo');
+  let rows=[];
+  const draw=()=>{
+    const v=Object.fromEntries(new FormData(f));store.set('bulk',v);
+    rows=parseBulk(v.text,{unit:+v.unit,role:v.role,markup:v.markup||'0',percent:!!v.kind});
+    if(v.kind)rows.forEach(r=>{if(v.role==='buy'&&!r.raw.includes('=')&&r.buy)r.price=r.buy+Math.round(r.buy*(Number(en(v.markup))||0)/100)});
+    const good=rows.filter(r=>!r.error),count=sum(good,r=>r.qty);
+    $('#preview').innerHTML=(v.role==='sell'&&good.some(r=>!r.buy)?'<p class="tag red">بدون قیمت خرید، سود این کالاها درست حساب نمی‌شود</p>':'')+rows.map(r=>`<div class="card"><div class="row"><b>${esc([r.model,r.storage,r.color].filter(Boolean).join(' · ')||r.raw)}</b>${r.error?`<span class="tag red">${r.error}</span>`:`<span class="tag">${fa(r.qty)} عدد</span>`}</div>${r.error?'':`<div class="muted">خرید ${r.buy?money(r.buy):'—'} · فروش ${money(r.price)}${r.imei?' · <span dir="ltr">'+r.imei+'</span>':''}</div>`}</div>`).join('');
+    go.disabled=!count;go.textContent=count?`افزودن ${fa(count)} کالا به انبار`:'افزودن به انبار';
+  };
+  f.oninput=draw;f.onsubmit=e=>e.preventDefault();draw();
+  go.onclick=()=>{
+    const bad=rows.filter(r=>r.error);
+    if(bad.length&&!confirm(fa(bad.length)+' خط مشکل دارد و اضافه نمی‌شود. بقیه اضافه شوند؟'))return;
+    const {cat,cond,text,...rest}=Object.fromEntries(new FormData(f));
+    rows.filter(r=>!r.error).forEach(r=>{for(let k=0;k<r.qty;k++)db.items.push({id:id(),sold:false,added:iso(),cat,cond,model:r.model,storage:r.storage,color:r.color,imei:r.imei,reg:'—',buy:r.buy,price:r.price,note:''})});
+    if(!save())return;
+    // keep the settings, and only the lines that still need fixing
+    store.set('bulk',{cat,cond,...rest,text:bad.map(r=>r.raw).join('\n')});
+    dlg.close();tab='stock';q='';render();toast('به انبار اضافه شد');
+  };
+}
+/* change the sale price of many stock items at once */
+function bulkPrice(){
+  open(`<h3>تغییر گروهی قیمت فروش</h3><form id="bp">${field(['match','فقط کالاهایی که نامشان شامل (خالی = همه)','text',''])}
+  ${field(['cond','وضعیت','select','',[['','همه'],...CONDS]])}
+  ${field(['op','تغییر','select','add',[['add','اضافه کردن مبلغ'],['sub','کم کردن مبلغ'],['up','افزایش درصدی'],['down','کاهش درصدی']]])}
+  ${field(['value','مقدار (مبلغ به تومان، یا درصد)','text',''])}</form><div id="preview"></div><button class="btn wide" id="bpGo" disabled>اعمال</button>`);
+  const f=$('#bp'),go=$('#bpGo');
+  let changes=[];
+  const draw=()=>{
+    const v=Object.fromEntries(new FormData(f)),n=Number(en(v.value).replace(/[,٬\s]/g,''))||0,t=en(v.match).trim().toLowerCase();
+    const next=p=>Math.round(v.op==='add'?p+n:v.op==='sub'?p-n:v.op==='up'?p*(1+n/100):p*(1-n/100));
+    changes=n>0?db.items.filter(x=>!x.sold&&x.price&&(!v.cond||x.cond===v.cond)&&en(itemName(x)).toLowerCase().includes(t)).map(x=>({x,to:next(x.price)})).filter(c=>c.to>0):[];
+    $('#preview').innerHTML=changes.map(c=>`<div class="card"><b>${esc(itemName(c.x))}</b><div class="muted">${money(c.x.price)} ← ${money(c.to)}</div></div>`).join('');
+    go.disabled=!changes.length;go.textContent=changes.length?`اعمال روی ${fa(changes.length)} کالا`:'اعمال';
+  };
+  f.oninput=draw;f.onsubmit=e=>e.preventDefault();
+  go.onclick=()=>{
+    if(!confirm('قیمت '+fa(changes.length)+' کالا تغییر کند؟'))return;
+    changes.forEach(c=>c.x.price=c.to);
+    if(save()){dlg.close();render();toast('قیمت‌ها به‌روز شد')}
+  };
+}
+
+/* edit an invoice */
+function editSale(i){
+  const s=db.sales.find(x=>x.id===i);
+  // lines already on the invoice keep their saved name and buy price
+  const rows=[...s.lines.map(l=>({l,on:true})),...db.items.filter(x=>!x.sold).map(x=>({l:{item:x.id,name:itemName(x),imei:x.imei,cond:x.cond,cat:x.cat,buy:x.buy,price:x.price},on:false}))];
+  open(`<h3>ویرایش فاکتور #${fa(s.no)}</h3><p class="muted">تغییرات فقط با زدن «ذخیره تغییرات» اعمال می‌شود.</p><form id="es">
+  ${field(['customer','مشتری','select',s.customer,db.customers.map(c=>[c.id,c.name+' '+(c.phone||'')])])}
+  ${jpicker('date','تاریخ فاکتور (فعلی '+jd(s.date)+'، خالی = بدون تغییر)')}
+  <h3>کالاها</h3><input class="search" id="pick" placeholder="جستجوی مدل یا IMEI برای اضافه کردن">
+  ${rows.map((r,k)=>`<div class="card" data-s="${esc((r.l.name+' '+r.l.imei).toLowerCase())}"><label style="display:flex;gap:8px;margin:0"><input type="checkbox" data-k="${k}" ${r.on?'checked':''} style="width:auto"><span>${esc(r.l.name)} (${esc(r.l.cond)}) <span class="muted" dir="ltr">${esc(r.l.imei)}</span></span></label><input inputmode="numeric" data-p="${k}" value="${r.l.price||''}" placeholder="قیمت فروش"></div>`).join('')}
+  ${field(['discount','تخفیف','money',s.discount||''])}
+  ${s.payments.length?'<h3>دریافتی‌ها</h3><p class="muted">برای حذف یک دریافتی، مبلغش را خالی کنید.</p>':''}
+  ${s.payments.map((p,k)=>`<label>دریافتی ${jd(p.date)}<input inputmode="numeric" data-pay="${k}" value="${p.amount}"></label>`).join('')}
+  ${field(['extra','دریافتی جدید (اختیاری)','money',''])}
+  ${jpicker('dueDate','سررسید مانده (فعلی '+jd(s.dueDate)+'، خالی = بدون تغییر)')}
+  ${s.dueDate?'<label style="display:flex;gap:8px"><input type="checkbox" name="noDue" style="width:auto">حذف سررسید</label>':''}
+  <p><b id="sum"></b></p><button class="btn wide">ذخیره تغییرات</button></form>`);
+  const f=$('#es');
+  const picked=()=>[...f.querySelectorAll('[data-k]:checked')].map(b=>({...rows[b.dataset.k].l,price:num(f.querySelector(`[data-p="${b.dataset.k}"]`).value)}));
+  const show=()=>$('#sum').textContent='جمع: '+money(sum(picked(),l=>l.price)-num(f.discount.value));
+  f.oninput=e=>{
+    if(e.target.id==='pick'){const t=en(e.target.value).toLowerCase();f.querySelectorAll('[data-s]').forEach(d=>d.hidden=!d.dataset.s.includes(t))}
+    show();
+  };
+  f.onsubmit=e=>{
+    e.preventDefault();
+    const lines=picked(),discount=num(f.discount.value);
+    if(!lines.length)return toast('فاکتور باید حداقل یک کالا داشته باشد');
+    if(lines.some(l=>!l.price))return toast('قیمت فروش همه کالاها را وارد کنید');
+    const net=sum(lines,l=>l.price)-discount;
+    if(net<0)return toast('تخفیف بیشتر از مبلغ است');
+    if(f.date.value==='invalid'||f.dueDate.value==='invalid')return toast('تاریخ کامل یا درست نیست');
+    const payments=s.payments.map((p,k)=>({date:p.date,amount:num(f.querySelector(`[data-pay="${k}"]`).value)})).filter(p=>p.amount);
+    if(num(f.extra.value))payments.push({date:iso(),amount:num(f.extra.value)});
+    if(sum(payments,p=>p.amount)>net)return toast('دریافتی‌ها بیشتر از مبلغ فاکتور است');
+    const before=s.lines.map(l=>l.item),after=lines.map(l=>l.item);
+    before.filter(x=>!after.includes(x)).forEach(x=>{const it=item(x);if(it)it.sold=false});
+    after.forEach(x=>{const it=item(x);if(it)it.sold=true});
+    Object.assign(s,{customer:f.customer.value,lines,discount,payments,date:f.date.value||s.date,dueDate:f.noDue?.checked?'':f.dueDate.value||s.dueDate});
+    if(save()){render();toast('فاکتور ویرایش شد');showSale(s.id)}
+  };
+  show();
+}
+
 /* sales */
 function newSale(){
   const stock=db.items.filter(x=>!x.sold);
@@ -311,7 +443,7 @@ function invoiceBody(s){
 }
 function showSale(i){
   const s=db.sales.find(x=>x.id===i);
-  open(invoiceBody(s)+`<div class="actions">${due(s)>0?`<button class="btn" data-a="pay" data-id="${i}">ثبت دریافتی</button>`:''}<button class="btn alt" data-a="print" data-id="${i}">چاپ / PDF</button><button class="btn alt" data-a="share" data-id="${i}">ارسال متن</button><button class="btn red" data-a="voidSale" data-id="${i}">ابطال فاکتور</button></div>`);
+  open(invoiceBody(s)+`<div class="actions"><button class="btn" data-a="editSale" data-id="${i}">ویرایش فاکتور</button>${due(s)>0?`<button class="btn" data-a="pay" data-id="${i}">ثبت دریافتی</button>`:''}<button class="btn alt" data-a="print" data-id="${i}">چاپ / PDF</button><button class="btn alt" data-a="share" data-id="${i}">ارسال متن</button><button class="btn red" data-a="voidSale" data-id="${i}">ابطال فاکتور</button></div>`);
 }
 function pay(i){
   const s=db.sales.find(x=>x.id===i);
@@ -359,7 +491,7 @@ async function importData(file){
 let tab='home',q='';
 const TABS={home:'داشبورد',customers:'مشتری‌ها',pipeline:'قیف',sales:'فروش',stock:'انبار',tasks:'کارها',reports:'گزارش',backup:'پشتیبان'};
 const match=s=>en(s).toLowerCase().includes(en(q).toLowerCase());
-const searchBox=(p,add,label)=>`<div class="row" style="margin-bottom:10px"><button class="btn" data-a="${add}">+ ${label}</button></div><input class="search" id="q" placeholder="${p}" value="${esc(q)}">`;
+const searchBox=(p,add,label)=>`<div class="row" style="margin-bottom:10px"><button class="btn" data-a="${add}">+ ${label}</button>${add==='newItem'?'<button class="btn alt" data-a="bulkAdd">افزودن گروهی</button><button class="btn alt" data-a="bulkPrice">قیمت گروهی</button>':''}</div><input class="search" id="q" placeholder="${p}" value="${esc(q)}">`;
 function list(){
   if(tab==='customers')return db.customers.filter(c=>match(c.name+' '+c.phone+' '+c.note)).reverse().map(c=>`<div class="card tap row" data-a="customer" data-id="${c.id}"><span class="who">${avatar(c.name)}<span>${esc(c.name)}<br><span class="muted">${esc(c.phone)}</span></span></span><span>${tags(c)} <span class="tag">${esc(c.source)}</span></span></div>`).join('');
   if(tab==='stock')return db.items.filter(x=>match(x.model+' '+x.imei+' '+x.color+' '+x.cond)).sort((a,b)=>a.sold-b.sold).map(x=>`<div class="card tap row" data-a="item" data-id="${x.id}"><span>${esc(itemName(x))}<br><span class="muted">${esc(x.cat)} · ${esc(x.cond)} <span dir="ltr">${esc(x.imei)}</span></span></span><span>${money(x.price)} ${x.sold?'<span class="tag">فروخته شد</span>':'<span class="tag green">موجود</span>'}</span></div>`).join('');
@@ -446,14 +578,14 @@ const actions={
   },
   newTask:()=>editTask(),editTask:i=>editTask(db.tasks.find(t=>t.id===i)),
   delTask:i=>{if(confirm('این کار حذف شود؟')){db.tasks=db.tasks.filter(t=>t.id!==i);store.del('task:'+i);save();if(dlg.open)dlg.close();render()}},
-  add:()=>open(`<h3>افزودن</h3><div class="quick sheet">${[['newSale','sales','فروش'],['newCustomer','customers','مشتری'],['newItem','stock','کالا'],['newDeal','pipeline','فرصت'],['newTask','tasks','کار من']].map(([a,k,t])=>`<button data-a="${a}">${icon(k)}<span>${t}</span></button>`).join('')}</div>`),
+  add:()=>open(`<h3>افزودن</h3><div class="quick sheet">${[['newSale','sales','فروش'],['newCustomer','customers','مشتری'],['newItem','stock','کالا'],['bulkAdd','stock','گروهی'],['newDeal','pipeline','فرصت'],['newTask','tasks','کار من']].map(([a,k,t])=>`<button data-a="${a}">${icon(k)}<span>${t}</span></button>`).join('')}</div>`),
   more:()=>open(`<h3>بیشتر</h3><div class="quick sheet">${['pipeline','sales','stock','reports','backup'].map(k=>`<button data-a="goClose" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`).join('')}</div>`),
   goClose:i=>{dlg.close();actions.go(i)},
   message,copy,sms:i=>location.href=`sms:${cust(i).phone}?body=${encodeURIComponent($('#msg').value)}`,
   telegram:i=>{copy();window.open('https://t.me/+'+intl(cust(i).phone),'_blank','noopener')},
   newDeal:i=>editDeal(null,i),deal:i=>editDeal(db.deals.find(d=>d.id===i)),
   delDeal:i=>{if(confirm('این فرصت حذف شود؟')){db.deals=db.deals.filter(d=>d.id!==i);save();dlg.close();render()}},
-  csv:exportCsv,search,
+  csv:exportCsv,search,editSale,bulkAdd,bulkPrice,
   newItem:()=>editItem(),item:i=>editItem(item(i)),
   delItem:i=>{if(confirm('این کالا حذف شود؟')){db.items=db.items.filter(x=>x.id!==i);save();dlg.close();render()}},
   newSale,sale:showSale,pay,share,export:exportData,
