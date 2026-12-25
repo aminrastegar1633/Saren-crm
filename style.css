@@ -88,3 +88,13 @@ dialog{margin:auto;border-radius:32px;max-height:86vh}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{body{background:#fff;padding:0}body::before,header,nav,main,#toast,dialog{display:none!important}.print{display:block;padding:20px}}
+
+fieldset{border:0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}.chip{flex:none;border:0;border-radius:99px;padding:5px 15px;background:#ffffffcc;color:var(--muted);box-shadow:var(--edge)}.chip.on{background:var(--blue);color:#fff}
+.group{margin-bottom:8px}.group summary{cursor:pointer;font-family:var(--head);padding:9px 14px;border-radius:16px;background:#304fff12;margin-bottom:8px}
+.pickrow{display:flex;gap:10px;margin:0 0 6px;align-items:flex-start}.pickrow input{width:20px;height:20px;flex:none;margin-top:4px}
+.card[hidden],.group[hidden],#tiers[hidden]{display:none}
+#lock{position:fixed;inset:0;z-index:99;display:grid;place-items:center;padding:24px}#lock .card{width:min(320px,100%);text-align:center}#lock input{text-align:center;margin-bottom:10px}
+body.locked>header,body.locked>main,body.locked>nav,body.locked>.print{visibility:hidden}
+@media (min-width:900px){nav button,nav button.extra{padding:8px 16px}}
+.tag:empty{display:none}
