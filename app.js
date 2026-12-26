@@ -763,7 +763,7 @@ async function scan(key,el){
   const box=el.closest('form,main'),field=k=>box.querySelector(`[data-f="${k}"],[name="${k}"]`);
   if(!('BarcodeDetector' in window)||!navigator.mediaDevices?.getUserMedia)return toast('این مرورگر اسکنر ندارد؛ با Chrome روی گوشی اندروید امتحان کنید');
   const d=document.createElement('dialog');d.id='scanner';
-  d.innerHTML='<h3>بارکد را جلوی دوربین بگیرید</h3><video autoplay muted playsinline></video><p class="muted">IMEI خودکار ثبت می‌شود. برای دیدن بارکد آن، روی گوشی <bdi>*#06#</bdi> را بگیرید.</p><div id="found"></div><div class="actions"><button type="button" class="btn alt" id="torch" hidden>چراغ</button><button type="button" class="btn alt" id="stop">بستن</button></div>';
+  d.innerHTML='<h3>بارکد را جلوی دوربین بگیرید</h3><video autoplay muted playsinline></video><p class="muted">IMEI خودکار ثبت می‌شود. برای دیدن بارکد آن، روی گوشی <bdi>*#06#</bdi> را بگیرید.</p><p class="muted" id="seen">بارکد را ۱۰ تا ۲۰ سانتی‌متر دورتر و بدون انعکاس نور نگه دارید.</p><input type="range" id="zoom" aria-label="زوم" hidden><div id="found"></div><label class="btn alt wide">📸 عکس گرفتن از بارکد<input type="file" id="shot" accept="image/*" capture="environment" hidden></label><div class="actions"><button type="button" class="btn alt" id="torch" hidden>چراغ</button><button type="button" class="btn alt" id="stop">بستن</button></div>';
   document.body.append(d);d.showModal();
   let stream,timer,closed=false;
   const end=()=>{closed=true;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());d.remove()};
@@ -775,7 +775,7 @@ async function scan(key,el){
     toast(values.length>1?'هر دو IMEI ثبت شد':'ثبت شد: '+values[0][1]);
   };
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
     if(closed)return stream.getTracks().forEach(t=>t.stop());
     // leave out retail (EAN/UPC) codes: a phone box has them next to the IMEI
     const wanted=['code_128','code_39','itf','qr_code','data_matrix','pdf417'];
@@ -783,35 +783,57 @@ async function scan(key,el){
     const detector=new BarcodeDetector({formats:wanted.filter(f=>have.includes(f))});
     const video=d.querySelector('video');video.srcObject=stream;await video.play();
     const track=stream.getVideoTracks()[0];
-    if(track.getCapabilities?.().torch){
+    const can=track.getCapabilities?.()||{},set=o=>track.applyConstraints({advanced:[o]}).catch(()=>{});
+    if(can.focusMode?.includes('continuous'))set({focusMode:'continuous'});
+    if(can.zoom){
+      const z=d.querySelector('#zoom');z.hidden=false;z.min=can.zoom.min;z.max=Math.min(can.zoom.max,6);z.step=can.zoom.step||0.1;
+      z.value=Math.min(2,+z.max);set({zoom:+z.value});z.oninput=()=>set({zoom:+z.value});
+    }
+    if(can.torch){
       const t=d.querySelector('#torch');let on=false;t.hidden=false;
       t.onclick=()=>track.applyConstraints({advanced:[{torch:on=!on}]}).catch(()=>{});
     }
     // don't hand the first IMEI back again when scanning for the second one
     const skip=key==='imei2'?en(field('imei1')?.value).replace(/\s/g,''):'';
     const imeis=[],serials=new Set();let since=0;
-    const tick=async()=>{
-      if(closed)return;
-      try{
-        const codes=(await detector.detect(video)).sort((a,b)=>(a.boundingBox?.y||0)-(b.boundingBox?.y||0));
-        for(const code of codes){
-          const value=code.rawValue.trim().replace(/^(IMEI|S\/?N)\s*:?\s*/i,'');
-          if(isImei(value)){
-            if(value!==skip&&!imeis.includes(value)){imeis.push(value);since||=Date.now()}
-          }else if(key!=='imei2'&&/^(?=.*[A-Za-z])[A-Za-z0-9]{8,20}$/.test(value)&&serials.size<4&&!serials.has(value)){
-            // a serial can't be verified, so it is offered as a button instead
-            serials.add(value);
-            const b=document.createElement('button');b.type='button';b.className='btn alt wide found';b.dir='ltr';b.textContent='S/N  '+value;
-            b.onclick=()=>done([[key,value]]);d.querySelector('#found').append(b);
-          }
+    const read=async source=>{
+      const codes=(await detector.detect(source)).sort((a,b)=>(a.boundingBox?.y||0)-(b.boundingBox?.y||0));
+      for(const code of codes){
+        const value=code.rawValue.trim().replace(/^(IMEI\d?|S\/?N)\s*[:：]?\s*/i,'');
+        // some phones add text or a software version around the number, e.g. 35…/01
+        const imei=(value.replace(/[ .-]/g,'').match(/\d+/g)||[]).find(isImei);
+        if(imei){
+          if(imei!==skip&&!imeis.includes(imei)){imeis.push(imei);since||=Date.now()}
+          continue;
         }
-      }catch(e){}
+        if(key!=='imei2'&&/^(?=.*[A-Za-z])[A-Za-z0-9]{8,20}$/.test(value)&&serials.size<4){
+          if(serials.has(value))continue;
+          // a serial can't be verified, so it is offered as a button instead
+          serials.add(value);
+          const b=document.createElement('button');b.type='button';b.className='btn alt wide found';b.dir='ltr';b.textContent='S/N  '+value;
+          b.onclick=()=>done([[key,value]]);d.querySelector('#found').append(b);
+        }else d.querySelector('#seen').textContent='خوانده شد ولی IMEI نیست: \u2068'+value+'\u2069';
+      }
+      return codes.length;
+    };
+    const finish=(wait=true)=>{
       // wait a moment after the first IMEI so a second one in view is caught too
       const both=key==='imei1'&&field('imei2');
-      if(imeis.length&&(!both||imeis.length>1||Date.now()-since>800)){
-        return done(both&&imeis.length>1?[['imei1',imeis[0]],['imei2',imeis[1]]]:[[key,imeis[0]]]);
-      }
-      timer=setTimeout(tick,200);
+      if(!imeis.length||(wait&&both&&imeis.length<2&&Date.now()-since<=800))return false;
+      done(both&&imeis.length>1?[['imei1',imeis[0]],['imei2',imeis[1]]]:[[key,imeis[0]]]);
+      return true;
+    };
+    d.querySelector('#shot').onchange=async e=>{
+      const file=e.target.files[0];e.target.value='';if(!file)return;
+      try{
+        const count=await read(await createImageBitmap(file));
+        if(!closed&&!finish(false)&&!count)toast('در عکس بارکدی پیدا نشد؛ نزدیک‌تر و واضح‌تر بگیرید');
+      }catch(x){toast('عکس خوانده نشد')}
+    };
+    const tick=async()=>{
+      if(closed)return;
+      try{await read(video)}catch(x){d.querySelector('#seen').textContent='خطای اسکنر: '+x.message}
+      if(!closed&&!finish())timer=setTimeout(tick,200);
     };
     tick();
   }catch(e){

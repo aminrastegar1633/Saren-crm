@@ -110,3 +110,5 @@ canvas.sign{width:100%;height:auto;background:#fff;border:1px dashed var(--muted
 .scanbtn{margin:-4px 0 12px}
 #scanner video{width:100%;max-height:42vh;object-fit:cover;border-radius:20px;background:#000}
 #scanner .found{margin-top:8px}
+#scanner #zoom{width:100%;margin:4px 0 12px}
+#scanner label.btn{display:block;text-align:center}
