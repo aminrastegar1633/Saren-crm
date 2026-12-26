@@ -98,3 +98,11 @@ fieldset{border:0}
 body.locked>header,body.locked>main,body.locked>nav,body.locked>.print{visibility:hidden}
 @media (min-width:900px){nav button,nav button.extra{padding:8px 16px}}
 .tag:empty{display:none}
+
+.ck{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid var(--gray)}
+.ck button{border:0;border-radius:12px;padding:6px 11px;font-size:12.5px;background:#ffffffcc;box-shadow:var(--edge),0 2px 8px #1f2d6e14;color:var(--muted)}
+.ck[data-s="1"] .ok{background:var(--green);color:#fff}.ck[data-s="2"] .no{background:var(--red);color:#fff}
+.ck input{grid-column:1/-1;display:none}.ck[data-s="2"] input{display:block}
+canvas.sign{width:100%;height:auto;background:#fff;border:1px dashed var(--muted);border-radius:14px;touch-action:none;margin:6px 0 12px}
+.wide-tile{width:100%;border:0;justify-content:flex-start;text-align:start;font-family:var(--head)}.wide-tile svg{color:var(--blue)}
+@media print{.paper{font-size:10.5px;line-height:1.7}.paper .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.paper h4{margin-top:6px;border-bottom:1px solid #999}.paper img{width:150px}}

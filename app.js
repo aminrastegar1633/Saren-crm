@@ -1,7 +1,7 @@
 'use strict';
 const KEY='saren-crm-v1';
 const SHOP={addr:'بین احمد آباد ۱ و ۳ جنب پل هوایی فروشگاه +۳۶۰ پلاک ۱۰۱',tel:'09154842856'};
-const empty=()=>({customers:[],items:[],sales:[],deals:[],tasks:[],supplier:[],supplierDate:null,expenses:[],tiers:{m1:1.5,m2:2,m3:3},seq:1000,lastBackup:null});
+const empty=()=>({customers:[],items:[],sales:[],deals:[],tasks:[],supplier:[],supplierDate:null,checks:[],expenses:[],tiers:{m1:1.5,m2:2,m3:3},seq:1000,lastBackup:null});
 let db;
 try{db=Object.assign(empty(),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){db=empty()}
 function save(){
@@ -54,7 +54,7 @@ document.addEventListener('input',e=>{
 });
 
 /* icons */
-const PATHS={home:'M3 11l9-8 9 8M5 10v10h14V10',customers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4a3.5 3.5 0 0 1 0 6.5M21 20v-2a4 4 0 0 0-3-3.8',pipeline:'M3 4h18l-7 8v7l-4 2v-9z',sales:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',stock:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M11 18h2',tasks:'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',backup:'M12 3v12M7 10l5 5 5-5M4 21h16',supplier:'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.6 1.6 0 1 0 0-3.2M17 19a1.6 1.6 0 1 0 0-3.2',expenses:'M3 6h18v13H3zM3 10h18M7 15h3',plus:'M12 5v14M5 12h14',more:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3'};
+const PATHS={home:'M3 11l9-8 9 8M5 10v10h14V10',customers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4a3.5 3.5 0 0 1 0 6.5M21 20v-2a4 4 0 0 0-3-3.8',pipeline:'M3 4h18l-7 8v7l-4 2v-9z',sales:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',stock:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M11 18h2',tasks:'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',backup:'M12 3v12M7 10l5 5 5-5M4 21h16',supplier:'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.6 1.6 0 1 0 0-3.2M17 19a1.6 1.6 0 1 0 0-3.2',expenses:'M3 6h18v13H3zM3 10h18M7 15h3',check:'M9 4h6v3H9zM9 5H6v16h12V5h-3M9 14l2 2 4-4',plus:'M12 5v14M5 12h14',more:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3'};
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[k]}"/></svg>`;
 const avatar=n=>`<span class="avatar">${esc([...String(n||'؟').trim()][0])}</span>`;
 
@@ -542,6 +542,9 @@ async function importData(file){
     if(!d.supplier.every(x=>ok(x.id)&&Number.isFinite(x.buy)))throw 0;
     if(!d.expenses.every(x=>ok(x.id)&&Number.isFinite(x.amount)&&/^\d{4}-\d\d-\d\d$/.test(x.date)))throw 0;
     if(!d.tiers||![d.tiers.m1,d.tiers.m2,d.tiers.m3].every(Number.isFinite))delete d.tiers;
+    d.checks=Array.isArray(d.checks)?d.checks:[];
+    const sig=v=>!v||/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(v);
+    if(!d.checks.every(c=>ok(c.id)&&(c.os==='android'||c.os==='ios')&&c.f&&c.items&&sig(c.sign1)&&sig(c.sign2)&&/^\d{4}-\d\d-\d\d$/.test(c.date)))throw 0;
     db=Object.assign(empty(),d);if(save()){render();toast('بازیابی شد')}
   }catch(e){toast('فایل پشتیبان معتبر نیست')}
 }
@@ -661,9 +664,98 @@ function setPin(){
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>60000)lock()});
 
+/* used-phone purchase checklist (from the shop's two paper forms) */
+const OSN={android:'اندروید',ios:'آیفون'};
+function parts(os){
+  const ios=os==='ios';
+  return [['body','بدنه و قاب'],['screen','صفحه نمایش'],['touch','لمس'],['battery','باتری'],['charge','شارژ و درگاه'],['buttons',ios?'دکمه‌ها و کلید سکوت':'دکمه‌ها'],['speaker','اسپیکر'],['mic','میکروفون'],['ear','گوشی مکالمه'],['backcam','دوربین پشت'],['frontcam','دوربین جلو'],['flash','فلاش'],
+    ['sensors','سنسورها'],['bio',ios?'Face ID / Touch ID':'اثرانگشت / چهره'],['sim','سیم‌کارت و آنتن'],['wifi','Wi-Fi و بلوتوث'],['gps','GPS'],['nfc','NFC'],['vibe','ویبره'],['perf','حافظه و عملکرد'],['lockacc',ios?'قفل iCloud و Find My':'قفل حساب (FRP) و ریست'],['imeireg','IMEI و رجیستری'],['liquid','آسیب مایع']];
+}
+const SELLER=[['name','نام و نام خانوادگی'],['father','نام پدر'],['nid','کد ملی','numeric'],['birth','تاریخ تولد'],['phone','تلفن همراه','tel'],['phone2','تلفن دوم / ثابت','tel'],['address','نشانی کامل']];
+const DEVICE=[['model','مدل'],['imei1','سریال / IMEI ۱'],['imei2','IMEI ۲'],['spec','حافظه / رنگ'],['battery','سلامت باتری (٪)','numeric'],['expert','کارشناس']];
+const DECISIONS=['خرید','خرید با کسر','عدم خرید'];
+let checkId=null;
+const curCheck=()=>db.checks.find(c=>c.id===checkId);
+const bad=c=>parts(c.os).filter(([k])=>c.items[k]?.s===2);
+const okCount=c=>parts(c.os).filter(([k])=>c.items[k]?.s).length;
+const blank=c=>!Object.keys(c.items).length&&![...SELLER,...DEVICE].some(([k])=>c.f[k]&&k!=='expert')&&!c.f.notes&&!c.f.price&&!c.sign1&&!c.sign2;
+function newCheck(os){
+  db.checks=db.checks.filter(c=>!blank(c));
+  const c={id:id(),os,date:iso(),f:{},items:{},decision:'',sign1:'',sign2:'',itemId:''};
+  db.checks.push(c);save();checkId=c.id;tab='check';if(dlg.open)dlg.close();render();scrollTo(0,0);
+}
+function checkList(){
+  return `<div class="row top"><button class="btn" data-a="newCheck" data-id="android">+ تست اندروید</button><button class="btn" data-a="newCheck" data-id="ios">+ تست آیفون</button></div>`+
+  (db.checks.filter(c=>!blank(c)).reverse().map(c=>`<div class="card tap row" data-a="openCheck" data-id="${c.id}"><span>${esc(c.f.model||'بدون مدل')} <span class="tag">${OSN[c.os]}</span><br><span class="muted">${esc(c.f.name||'فروشنده ثبت نشده')} · ${jd(c.date)}</span></span><span>${bad(c).length?`<span class="tag red">${fa(bad(c).length)} ایراد</span> `:''}<span class="tag ${c.decision==='عدم خرید'?'red':c.decision?'green':''}">${esc(c.decision)||fa(okCount(c))+' از '+fa(parts(c.os).length)}</span></span></div>`).join('')||'<p class="empty">هنوز تستی ثبت نشده.</p>');
+}
+const inputs=(c,list)=>list.map(([k,l,m])=>`<label>${l}<input data-f="${k}" value="${esc(c.f[k])}" ${m?`inputmode="${m}"`:''}></label>`).join('');
+function checkForm(c){
+  return `<button class="btn alt" data-a="closeCheck">بازگشت به فهرست</button>
+  <h3>فرم خرید گوشی کارکرده – ${OSN[c.os]}</h3><p class="muted">${jd(c.date)} · هر تغییر خودکار ذخیره می‌شود</p>
+  <div class="card"><h3>مشخصات فروشنده</h3>${inputs(c,SELLER)}</div>
+  <div class="card"><h3>مشخصات دستگاه</h3>${inputs(c,DEVICE)}</div>
+  <div class="card"><div class="row"><h3>چک‌لیست تست</h3><span class="tag" id="prog"></span></div>
+  ${parts(c.os).map(([k,l])=>{const it=c.items[k]||{};return `<div class="ck" data-key="${k}" data-s="${it.s||0}"><span>${l}</span><button class="ok" data-a="mark" data-id="1" aria-label="سالم">✓ سالم</button><button class="no" data-a="mark" data-id="2" aria-label="ایراد">✕ ایراد</button><input data-note="${k}" value="${esc(it.note)}" placeholder="توضیح ایراد"></div>`}).join('')}</div>
+  <div class="card"><label>نکته‌ها<textarea data-f="notes" rows="3">${esc(c.f.notes)}</textarea></label>
+  <p class="muted">تصمیم</p><div class="chips">${DECISIONS.map(d=>`<button class="chip ${c.decision===d?'on':''}" data-a="decide" data-id="${d}">${d}</button>`).join('')}</div>
+  <label>قیمت نهایی (تومان)<input data-f="price" inputmode="numeric" value="${esc(c.f.price)}"></label><p class="muted" id="priceHint"></p>
+  ${inputs(c,[['method','روش پرداخت']])}
+  ${[['sign1','امضای فروشنده'],['sign2','امضای کارشناس']].map(([k,l])=>`<div class="row"><span>${l}</span><button class="btn alt" data-a="clearSign" data-id="${k}">پاک کردن</button></div><canvas class="sign" data-sign="${k}" width="600" height="200"></canvas>`).join('')}</div>
+  <div class="actions"><button class="btn" data-a="checkToStock">${c.itemId&&item(c.itemId)?'در انبار ثبت شده ✓':'ثبت در انبار'}</button><button class="btn alt" data-a="printCheck">چاپ / PDF</button><button class="btn red" data-a="delCheck">حذف این تست</button></div>`;
+}
+function checkStatus(c){
+  $('#prog').textContent=fa(okCount(c))+' از '+fa(parts(c.os).length)+(bad(c).length?' · '+fa(bad(c).length)+' ایراد':'');
+  $('#priceHint').textContent=num(c.f.price)?money(num(c.f.price)):'';
+}
+function wireCheck(c){
+  const v=$('#view');
+  v.querySelectorAll('[data-f]').forEach(e=>e.oninput=()=>{c.f[e.dataset.f]=e.value;save();checkStatus(c)});
+  v.querySelectorAll('[data-note]').forEach(e=>e.oninput=()=>{(c.items[e.dataset.note]??={s:0}).note=e.value;save()});
+  v.querySelectorAll('canvas.sign').forEach(cv=>{
+    const x=cv.getContext('2d'),k=cv.dataset.sign;let down=false;
+    x.lineWidth=4;x.lineCap='round';x.strokeStyle='#101736';
+    if(c[k]){const im=new Image();im.onload=()=>x.drawImage(im,0,0);im.src=c[k]}
+    const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+    cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);x.beginPath();x.moveTo(...at(e))};
+    cv.onpointermove=e=>{if(down){x.lineTo(...at(e));x.stroke()}};
+    cv.onpointerup=cv.onpointercancel=()=>{if(down){down=false;c[k]=cv.toDataURL('image/png');save()}};
+  });
+  checkStatus(c);
+}
+function checkPrint(c){
+  const row=([k,l])=>`<div><b>${l}:</b> ${esc(c.f[k])}</div>`,list=parts(c.os);
+  return `<div class="paper"><h3>فرم خرید گوشی کارکرده – ${OSN[c.os]}</h3><div>تاریخ بررسی: ${jd(c.date)}</div><h4>مشخصات فروشنده</h4><div class="two">${SELLER.map(row).join('')}</div><h4>مشخصات دستگاه</h4><div class="two">${DEVICE.map(row).join('')}</div>
+  <h4>چک‌لیست</h4><div class="two">${list.map(([k,l])=>{const it=c.items[k]||{};return `<div>${it.s===1?'☑':it.s===2?'☒':'☐'} ${l}${it.note?' — '+esc(it.note):''}</div>`}).join('')}</div>
+  <p>☑ سالم · ☒ ایراد · ☐ بررسی نشده</p><div><b>نکته‌ها:</b> ${esc(c.f.notes)}</div><div><b>تصمیم:</b> ${esc(c.decision)}</div><div><b>قیمت نهایی:</b> ${num(c.f.price)?money(num(c.f.price)):''}</div>${row(['method','روش پرداخت'])}
+  <div class="two">${[['sign1','امضای فروشنده'],['sign2','امضای کارشناس']].map(([k,l])=>`<div>${l}<br>${c[k]?`<img src="${c[k]}" alt="">`:''}</div>`).join('')}</div></div>`;
+}
+const checkActions={
+  newCheck,openCheck:i=>{checkId=i;render();scrollTo(0,0)},closeCheck:()=>{db.checks=db.checks.filter(c=>!blank(c));save();checkId=null;render()},
+  mark:(v,el)=>{
+    const c=curCheck(),row=el.closest('.ck'),it=(c.items[row.dataset.key]??={s:0});
+    it.s=it.s===+v?0:+v;row.dataset.s=it.s;save();checkStatus(c);
+  },
+  decide:(d,el)=>{const c=curCheck();c.decision=c.decision===d?'':d;save();el.parentNode.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.id===c.decision))},
+  clearSign:k=>{const cv=$(`[data-sign="${k}"]`);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);curCheck()[k]='';save()},
+  delCheck:()=>{if(confirm('این تست و مشخصات فروشنده برای همیشه حذف شود؟')){db.checks=db.checks.filter(c=>c.id!==checkId);checkId=null;save();render()}},
+  printCheck:()=>{let p=$('.print');if(!p){p=document.createElement('div');p.className='print';document.body.append(p)}p.innerHTML=checkPrint(curCheck());print()},
+  checkToStock:()=>{
+    const c=curCheck(),price=num(c.f.price),imei=en(c.f.imei1).replace(/\s/g,'');
+    if(c.itemId&&item(c.itemId))return toast('قبلاً در انبار ثبت شده');
+    if(!['خرید','خرید با کسر'].includes(c.decision))return toast('اول تصمیم «خرید» را انتخاب کنید');
+    if(!c.f.model?.trim()||!price)return toast('مدل و قیمت نهایی را وارد کنید');
+    if(imei&&db.items.some(x=>x.imei===imei&&!x.sold))return toast('این IMEI در انبار موجود است');
+    const left=parts(c.os).length-okCount(c);
+    if(left&&!confirm(fa(left)+' مورد تست نشده. با همین وضعیت ثبت شود؟'))return;
+    const x={id:id(),sold:false,added:iso(),cat:'گوشی',cond:'کارکرده',model:c.f.model.trim(),storage:c.f.spec||'',color:'',imei,reg:'—',battery:Math.min(num(en(c.f.battery).replace(/[%٪]/g,'')),100),defects:bad(c).map(([k,l])=>l+(c.items[k].note?': '+c.items[k].note:'')).join('، '),buy:price,price:0,note:'خرید از '+(c.f.name||'—')};
+    db.items.push(x);c.itemId=x.id;
+    if(save()){render();toast('به انبار رفت؛ قیمت فروش را وارد کنید')}
+  }
+};
+
 /* views */
 let tab='home',q='';
-const TABS={home:'داشبورد',customers:'مشتری‌ها',pipeline:'قیف',sales:'فروش',stock:'انبار',tasks:'کارها',supplier:'همکار',expenses:'هزینه‌ها',reports:'گزارش',backup:'تنظیمات'};
+const TABS={home:'داشبورد',customers:'مشتری‌ها',pipeline:'قیف',sales:'فروش',stock:'انبار',tasks:'کارها',check:'تست خرید',supplier:'همکار',expenses:'هزینه‌ها',reports:'گزارش',backup:'تنظیمات'};
 const match=s=>en(s).toLowerCase().includes(en(q).toLowerCase());
 const searchBox=(p,add,label)=>`<div class="row" style="margin-bottom:10px"><button class="btn" data-a="${add}">+ ${label}</button>${add==='newItem'?'<button class="btn alt" data-a="bulkAdd">افزودن گروهی</button><button class="btn alt" data-a="bulkPrice">قیمت گروهی</button><button class="btn alt" data-a="priceList">لیست قیمت</button><button class="btn alt" data-a="selectStock">انتخاب گروهی</button>':''}</div><input class="search" id="q" placeholder="${p}" value="${esc(q)}">`;
 function list(){
@@ -705,6 +797,7 @@ function home(){
   return `<div class="hero"><div><p>${hour<5?'شب بخیر':hour<12?'صبح بخیر':hour<17?'روز بخیر':'عصر بخیر'}، امین</p><div class="time" data-clock></div><p data-date></p></div>
   <div><p>فروش امروز</p><b>${money(sum(db.sales.filter(s=>s.date===today),total))}</b><p>${tasksNow.length?fa(tasksNow.length)+' کار منتظر شماست':'کار عقب‌افتاده‌ای ندارید'}</p></div></div>
   <div class="quick">${quick('newSale','sales','فروش جدید')}${quick('newCustomer','customers','مشتری جدید')}${quick('newItem','stock','کالای جدید')}${quick('newDeal','pipeline','فرصت جدید')}</div>
+  <button class="card tap row wide-tile" data-a="go" data-id="check">${icon('check')}<span>تست خرید گوشی کارکرده (اندروید و آیفون)</span></button>
   ${stale?'<div class="card row"><span>پشتیبان امروز گرفته نشده</span><button class="btn" data-a="shareBackup">ارسال به تلگرام</button></div>':''}
   <div class="stats">${stat('sales','فروش این ماه',money(sum(month,total)),'sales')}${stat('reports','سود ناخالص ماه',money(sum(month,profit)),'reports')}${stat('tasks','طلب از مشتری‌ها',money(sum(db.sales,due)),'sales')}${stat('expenses','سود خالص ماه',money(netProfit(jmonth(today))),'expenses')}${stat('pipeline','فرصت‌های باز',fa(open_.length),'pipeline')}${stat('stock','موجودی انبار',fa(stock.length)+' کالا','stock')}${stat('backup','سرمایه انبار',money(sum(stock,x=>x.buy)),'stock')}</div>
   <div class="grid2">${week()}
@@ -736,6 +829,7 @@ function render(){
   else if(tab==='pipeline')v.innerHTML=board();
   else if(tab==='tasks')v.innerHTML=tasks();
   else if(tab==='reports')v.innerHTML=reports();
+  else if(tab==='check'){const c=curCheck();if(c){v.innerHTML=checkForm(c);wireCheck(c)}else v.innerHTML=checkList()}
   else if(tab==='expenses')v.innerHTML=expenses();
   else if(tab==='supplier'){
     v.innerHTML=`<div class="row top"><button class="btn" data-a="pasteSupplier">چسباندن لیست جدید</button><button class="btn alt" data-a="priceList" data-id="supplier">ساخت لیست قیمت</button></div><p class="muted">این‌ها جزو انبار و سرمایه‌ی شما نیستند. آخرین به‌روزرسانی: ${jd(db.supplierDate)}</p><input class="search" id="q" placeholder="جستجوی مدل" value="${esc(q)}"><div id="list"></div>`;
@@ -752,7 +846,7 @@ function render(){
   clock();
 }
 const actions={
-  go:i=>{tab=i;q='';render();scrollTo(0,0)},close:closeSheet,
+  go:i=>{tab=i;q='';checkId=null;render();scrollTo(0,0)},close:closeSheet,
   newCustomer:()=>editCustomer(),customer:showCustomer,editCustomer:i=>editCustomer(cust(i)),follow:addFollow,
   done:(i,el)=>{
     if(i){const f=cust(i).follow.find(f=>f.id===el.dataset.f);f.done=true;f.doneAt=iso()}
@@ -762,8 +856,8 @@ const actions={
   },
   newTask:()=>editTask(),editTask:i=>editTask(db.tasks.find(t=>t.id===i)),
   delTask:i=>{if(confirm('این کار حذف شود؟')){db.tasks=db.tasks.filter(t=>t.id!==i);store.del('task:'+i);save();if(dlg.open)dlg.close();render()}},
-  add:()=>open(`<h3>افزودن</h3><div class="quick sheet">${[['newSale','sales','فروش'],['newCustomer','customers','مشتری'],['newItem','stock','کالا'],['bulkAdd','stock','گروهی'],['newDeal','pipeline','فرصت'],['newTask','tasks','کار من'],['newExpense','expenses','هزینه']].map(([a,k,t])=>`<button data-a="${a}">${icon(k)}<span>${t}</span></button>`).join('')}</div>`),
-  more:()=>open(`<h3>بیشتر</h3><div class="quick sheet">${['pipeline','sales','stock','supplier','expenses','reports','backup'].map(k=>`<button data-a="goClose" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`).join('')}</div>`),
+  add:()=>open(`<h3>افزودن</h3><div class="quick sheet">${[['newSale','sales','فروش'],['newCustomer','customers','مشتری'],['newItem','stock','کالا'],['bulkAdd','stock','گروهی'],['newDeal','pipeline','فرصت'],['newTask','tasks','کار من'],['newExpense','expenses','هزینه'],['go','check','تست خرید']].map(([a,k,t])=>`<button data-a="${a==='go'?'goClose':a}" data-id="${a==='go'?k:''}">${icon(k)}<span>${t}</span></button>`).join('')}</div>`),
+  more:()=>open(`<h3>بیشتر</h3><div class="quick sheet">${['check','pipeline','sales','stock','supplier','expenses','reports','backup'].map(k=>`<button data-a="goClose" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`).join('')}</div>`),
   goClose:i=>{dlg.close();actions.go(i)},
   message,copy,sms:i=>location.href=`sms:${cust(i).phone}?body=${encodeURIComponent($('#msg').value)}`,
   telegram:i=>{copy();window.open('https://t.me/+'+intl(cust(i).phone),'_blank','noopener')},
@@ -792,6 +886,7 @@ Object.assign(actions,{
   supDel:i=>{if(confirm('از لیست همکار حذف شود؟')){db.supplier=db.supplier.filter(x=>x.id!==i);save();render()}},
   sendText:()=>{const text=$('#msg').value;if(navigator.share)navigator.share({text}).catch(()=>{});else copy()}
 });
+Object.assign(actions,checkActions);
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)actions[el.dataset.a](el.dataset.id,el)});
 document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files[0])importData(e.target.files[0])});
 document.addEventListener('dragstart',e=>{const c=e.target.closest?.('.deal');if(c)e.dataTransfer.setData('text',c.dataset.id)});
