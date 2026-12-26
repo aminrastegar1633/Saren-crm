@@ -66,6 +66,7 @@ function field([k,label,type,val,opts]){
   if(type==='select')return `<label>${label}<select name="${k}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${v===val?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
   if(type==='area')return `<label>${label}<textarea name="${k}" rows="2">${esc(val)}</textarea></label>`;
   const money_=type==='money';
+  if(k==='imei')return `<label>${label}<input name="${k}" value="${esc(val)}"></label>${scanBtn(k)}`;
   return `<label>${label}<input name="${k}" type="${money_?'text':type||'text'}" ${money_?'inputmode="numeric"':''} value="${esc(val)}"></label>`;
 }
 const DRAFT='saren-draft:';
@@ -639,6 +640,7 @@ const PIN='saren-pin';
 const hash=t=>{let h=2166136261;for(const c of 'saren'+t)h=Math.imul(h^c.charCodeAt(0),16777619);return String(h>>>0)};
 function lock(){
   if(!localStorage.getItem(PIN)||$('#lock'))return;
+  document.querySelector('#scanner')?.close();
   if(dlg.open)dlg.close();
   const el=document.createElement('form');el.id='lock';
   el.innerHTML='<div class="card"><h3>رمز ورود</h3><input type="password" inputmode="numeric" autocomplete="off"><p class="tag red" hidden>رمز نادرست است</p><button class="btn wide">ورود</button></div>';
@@ -688,7 +690,7 @@ function checkList(){
   return `<div class="row top"><button class="btn" data-a="newCheck" data-id="android">+ تست اندروید</button><button class="btn" data-a="newCheck" data-id="ios">+ تست آیفون</button></div>`+
   (db.checks.filter(c=>!blank(c)).reverse().map(c=>`<div class="card tap row" data-a="openCheck" data-id="${c.id}"><span>${esc(c.f.model||'بدون مدل')} <span class="tag">${OSN[c.os]}</span><br><span class="muted">${esc(c.f.name||'فروشنده ثبت نشده')} · ${jd(c.date)}</span></span><span>${bad(c).length?`<span class="tag red">${fa(bad(c).length)} ایراد</span> `:''}<span class="tag ${c.decision==='عدم خرید'?'red':c.decision?'green':''}">${esc(c.decision)||fa(okCount(c))+' از '+fa(parts(c.os).length)}</span></span></div>`).join('')||'<p class="empty">هنوز تستی ثبت نشده.</p>');
 }
-const inputs=(c,list)=>list.map(([k,l,m])=>`<label>${l}<input data-f="${k}" value="${esc(c.f[k])}" ${m?`inputmode="${m}"`:''}></label>`).join('');
+const inputs=(c,list)=>list.map(([k,l,m])=>`<label>${l}<input data-f="${k}" value="${esc(c.f[k])}" ${m?`inputmode="${m}"`:''}></label>${k.startsWith('imei')?scanBtn(k):''}`).join('');
 function checkForm(c){
   return `<button class="btn alt" data-a="closeCheck">بازگشت به فهرست</button>
   <h3>فرم خرید گوشی کارکرده – ${OSN[c.os]}</h3><p class="muted">${jd(c.date)} · هر تغییر خودکار ذخیره می‌شود</p>
@@ -752,6 +754,70 @@ const checkActions={
     if(save()){render();toast('به انبار رفت؛ قیمت فروش را وارد کنید')}
   }
 };
+
+/* camera barcode scanner for serial / IMEI, using the browser's built-in detector */
+const scanBtn=k=>`<button type="button" class="btn alt wide scanbtn" data-a="scan" data-id="${k}">📷 اسکن ${k==='imei2'?'IMEI ۲':k==='imei1'?'سریال / IMEI ۱':'IMEI / سریال'}</button>`;
+// the last digit of a real IMEI is a Luhn check digit, so a misread is rejected
+const isImei=v=>/^\d{15}$/.test(v)&&[...v].reduce((a,d,i)=>{const n=+d*(i%2?2:1);return a+(n>9?n-9:n)},0)%10===0;
+async function scan(key,el){
+  const box=el.closest('form,main'),field=k=>box.querySelector(`[data-f="${k}"],[name="${k}"]`);
+  if(!('BarcodeDetector' in window)||!navigator.mediaDevices?.getUserMedia)return toast('این مرورگر اسکنر ندارد؛ با Chrome روی گوشی اندروید امتحان کنید');
+  const d=document.createElement('dialog');d.id='scanner';
+  d.innerHTML='<h3>بارکد را جلوی دوربین بگیرید</h3><video autoplay muted playsinline></video><p class="muted">IMEI خودکار ثبت می‌شود. برای دیدن بارکد آن، روی گوشی <bdi>*#06#</bdi> را بگیرید.</p><div id="found"></div><div class="actions"><button type="button" class="btn alt" id="torch" hidden>چراغ</button><button type="button" class="btn alt" id="stop">بستن</button></div>';
+  document.body.append(d);d.showModal();
+  let stream,timer,closed=false;
+  const end=()=>{closed=true;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());d.remove()};
+  d.addEventListener('close',end);
+  d.querySelector('#stop').onclick=()=>d.close();
+  const put=(k,value)=>{const t=field(k);if(t){t.value=value;t.dispatchEvent(new Event('input',{bubbles:true}))}};
+  const done=(values)=>{
+    values.forEach(([k,v])=>put(k,v));navigator.vibrate?.(120);d.close();
+    toast(values.length>1?'هر دو IMEI ثبت شد':'ثبت شد: '+values[0][1]);
+  };
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
+    if(closed)return stream.getTracks().forEach(t=>t.stop());
+    // leave out retail (EAN/UPC) codes: a phone box has them next to the IMEI
+    const wanted=['code_128','code_39','itf','qr_code','data_matrix','pdf417'];
+    const have=await BarcodeDetector.getSupportedFormats();
+    const detector=new BarcodeDetector({formats:wanted.filter(f=>have.includes(f))});
+    const video=d.querySelector('video');video.srcObject=stream;await video.play();
+    const track=stream.getVideoTracks()[0];
+    if(track.getCapabilities?.().torch){
+      const t=d.querySelector('#torch');let on=false;t.hidden=false;
+      t.onclick=()=>track.applyConstraints({advanced:[{torch:on=!on}]}).catch(()=>{});
+    }
+    // don't hand the first IMEI back again when scanning for the second one
+    const skip=key==='imei2'?en(field('imei1')?.value).replace(/\s/g,''):'';
+    const imeis=[],serials=new Set();let since=0;
+    const tick=async()=>{
+      if(closed)return;
+      try{
+        const codes=(await detector.detect(video)).sort((a,b)=>(a.boundingBox?.y||0)-(b.boundingBox?.y||0));
+        for(const code of codes){
+          const value=code.rawValue.trim().replace(/^(IMEI|S\/?N)\s*:?\s*/i,'');
+          if(isImei(value)){
+            if(value!==skip&&!imeis.includes(value)){imeis.push(value);since||=Date.now()}
+          }else if(key!=='imei2'&&/^(?=.*[A-Za-z])[A-Za-z0-9]{8,20}$/.test(value)&&serials.size<4&&!serials.has(value)){
+            // a serial can't be verified, so it is offered as a button instead
+            serials.add(value);
+            const b=document.createElement('button');b.type='button';b.className='btn alt wide found';b.dir='ltr';b.textContent='S/N  '+value;
+            b.onclick=()=>done([[key,value]]);d.querySelector('#found').append(b);
+          }
+        }
+      }catch(e){}
+      // wait a moment after the first IMEI so a second one in view is caught too
+      const both=key==='imei1'&&field('imei2');
+      if(imeis.length&&(!both||imeis.length>1||Date.now()-since>800)){
+        return done(both&&imeis.length>1?[['imei1',imeis[0]],['imei2',imeis[1]]]:[[key,imeis[0]]]);
+      }
+      timer=setTimeout(tick,200);
+    };
+    tick();
+  }catch(e){
+    if(!closed){d.close();toast(e.name==='NotAllowedError'?'اجازه‌ی دوربین داده نشده است':'دوربین باز نشد')}
+  }
+}
 
 /* views */
 let tab='home',q='';
@@ -886,7 +952,7 @@ Object.assign(actions,{
   supDel:i=>{if(confirm('از لیست همکار حذف شود؟')){db.supplier=db.supplier.filter(x=>x.id!==i);save();render()}},
   sendText:()=>{const text=$('#msg').value;if(navigator.share)navigator.share({text}).catch(()=>{});else copy()}
 });
-Object.assign(actions,checkActions);
+Object.assign(actions,checkActions,{scan});
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)actions[el.dataset.a](el.dataset.id,el)});
 document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files[0])importData(e.target.files[0])});
 document.addEventListener('dragstart',e=>{const c=e.target.closest?.('.deal');if(c)e.dataTransfer.setData('text',c.dataset.id)});
