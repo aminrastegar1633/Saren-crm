@@ -1,7 +1,7 @@
 'use strict';
 const KEY='saren-crm-v1';
 const SHOP={addr:'بین احمد آباد ۱ و ۳ جنب پل هوایی فروشگاه +۳۶۰ پلاک ۱۰۱',tel:'09154842856'};
-const empty=()=>({customers:[],items:[],sales:[],deals:[],tasks:[],supplier:[],supplierDate:null,checks:[],expenses:[],tiers:{m1:1.5,m2:2,m3:3},seq:1000,lastBackup:null});
+const empty=()=>({customers:[],items:[],sales:[],deals:[],tasks:[],supplier:[],supplierDate:null,target:{phones:2},checks:[],expenses:[],tiers:{m1:1.5,m2:2,m3:3},seq:1000,lastBackup:null});
 let db;
 try{db=Object.assign(empty(),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){db=empty()}
 function save(){
@@ -54,7 +54,7 @@ document.addEventListener('input',e=>{
 });
 
 /* icons */
-const PATHS={home:'M3 11l9-8 9 8M5 10v10h14V10',customers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4a3.5 3.5 0 0 1 0 6.5M21 20v-2a4 4 0 0 0-3-3.8',pipeline:'M3 4h18l-7 8v7l-4 2v-9z',sales:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',stock:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M11 18h2',tasks:'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',backup:'M12 3v12M7 10l5 5 5-5M4 21h16',supplier:'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.6 1.6 0 1 0 0-3.2M17 19a1.6 1.6 0 1 0 0-3.2',expenses:'M3 6h18v13H3zM3 10h18M7 15h3',check:'M9 4h6v3H9zM9 5H6v16h12V5h-3M9 14l2 2 4-4',plus:'M12 5v14M5 12h14',more:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3'};
+const PATHS={ai:'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16v4M17 18h4',home:'M3 11l9-8 9 8M5 10v10h14V10',customers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4a3.5 3.5 0 0 1 0 6.5M21 20v-2a4 4 0 0 0-3-3.8',pipeline:'M3 4h18l-7 8v7l-4 2v-9z',sales:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',stock:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M11 18h2',tasks:'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',backup:'M12 3v12M7 10l5 5 5-5M4 21h16',supplier:'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.6 1.6 0 1 0 0-3.2M17 19a1.6 1.6 0 1 0 0-3.2',expenses:'M3 6h18v13H3zM3 10h18M7 15h3',check:'M9 4h6v3H9zM9 5H6v16h12V5h-3M9 14l2 2 4-4',plus:'M12 5v14M5 12h14',more:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3'};
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[k]}"/></svg>`;
 const avatar=n=>`<span class="avatar">${esc([...String(n||'؟').trim()][0])}</span>`;
 
@@ -755,13 +755,95 @@ const checkActions={
   }
 };
 
-/* camera barcode scanner for serial / IMEI, using the browser's built-in detector */
+// built-in Code128 reader (the barcode on the *#06# screen and on phone boxes), for any browser
+const C128='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232'.split(' ').map(p=>[...p].map(Number));
+function symbol(r,i){
+  const sum=r[i]+r[i+1]+r[i+2]+r[i+3]+r[i+4]+r[i+5];let best=-1,err=1.7;
+  for(let n=0;n<C128.length;n++){
+    let e=0;for(let k=0;k<6&&e<err;k++){e+=.3*Math.abs(r[i+k]*11/sum-C128[n][k]);if(k<5)e+=.7*Math.abs((r[i+k]+r[i+k+1])*11/sum-C128[n][k]-C128[n][k+1])}
+    if(e<err){err=e;best=n}
+  }
+  return best;
+}
+function text128(codes){
+  let set=codes[0]===103?'A':codes[0]===104?'B':'C',out='',shift=false;
+  for(const v of codes.slice(1)){
+    const now=shift?(set==='A'?'B':'A'):set;shift=false;
+    if(now==='C'){if(v<100)out+=String(v).padStart(2,'0');else if(v===100)set='B';else if(v===101)set='A'}
+    else if(v<96)out+=String.fromCharCode(now==='B'||v<64?v+32:v-64);
+    else if(v===98)shift=true;
+    else if(v===99)set='C';
+    else if(v===100&&now==='A')set='B';
+    else if(v===101&&now==='B')set='A';
+  }
+  return out;
+}
+// runs: widths of alternating dark/light stretches, starting with a dark one
+function runs128(r){
+  for(let i=0;i+19<=r.length;i+=2){
+    const start=symbol(r,i);
+    if(start<103)continue;
+    const codes=[start];
+    for(let j=i+6;j+6<r.length;j+=6){
+      // the stop symbol is recognised first: seven stretches, 13 modules wide
+      const w=r.slice(j,j+7),t=w.reduce((a,b)=>a+b,0);
+      if([2,3,3,1,1,1,2].reduce((a,m,k)=>a+Math.abs(w[k]*13/t-m),0)<1.9){
+        const check=codes.pop(),sum=codes.reduce((a,v,k)=>a+v*(k||1),0)%103;
+        if(codes.length>1&&sum===check)return text128(codes);
+        break;
+      }
+      const v=symbol(r,j);
+      if(v<0||v>102)break;
+      codes.push(v);
+    }
+  }
+  return null;
+}
+function line128(lum){
+  const n=lum.length,sum=new Float64Array(n+1);for(let i=0;i<n;i++)sum[i+1]=sum[i]+lum[i];
+  // threshold against the local average, so uneven light on a glossy screen doesn't matter
+  const half=Math.max(20,n>>5),diff=new Float64Array(n);
+  for(let i=0;i<n;i++){const a=Math.max(0,i-half),b=Math.min(n,i+half+1);diff[i]=lum[i]-(sum[b]-sum[a])/(b-a)}
+  const runs=[];let dark=diff[0]<-4,last=0,first=dark;
+  for(let i=1;i<n;i++){
+    const d=dark?diff[i]<=4:diff[i]<-4;
+    if(d===dark)continue;
+    let j=i;const was=dark;while(j>last+1&&(diff[j-1]<0)!==was)j--;
+    const x=diff[j-1],y=diff[j],edge=x===y?j:j-1+Math.min(1,Math.max(0,x/(x-y)));
+    runs.push(edge-last);last=edge;dark=d;
+  }
+  runs.push(n-last);
+  if(!first)runs.shift();
+  if(!dark&&runs.length)runs.pop();
+  return runs.length<19?null:runs128(runs)||runs128([...runs].reverse());
+}
+// looks along many horizontal and vertical lines of a picture or video frame
+function decode128(source,canvas){
+  const sw=source.videoWidth||source.width,sh=source.videoHeight||source.height;
+  if(!sw)return[];
+  const k=Math.min(1,1920/Math.max(sw,sh)),w=Math.round(sw*k),h=Math.round(sh*k);
+  canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,0,0,w,h);
+  const px=ctx.getImageData(0,0,w,h).data,found=new Map();
+  const grey=i=>px[i]*.3+px[i+1]*.59+px[i+2]*.11;
+  for(const across of[true,false]){
+    const len=across?w:h,span=across?h:w,line=new Float64Array(len);
+    for(let step=1;step<40;step++){
+      const at=Math.round(span*step/40);
+      for(let i=0;i<len;i++)line[i]=grey(((across?at*w+i:i*w+at))*4);
+      const value=line128(line);
+      if(value&&!found.has(value))found.set(value,{rawValue:value,boundingBox:{y:across?at:0}});
+    }
+  }
+  return[...found.values()];
+}
+
+/* camera barcode scanner for serial / IMEI */
 const scanBtn=k=>`<button type="button" class="btn alt wide scanbtn" data-a="scan" data-id="${k}">📷 اسکن ${k==='imei2'?'IMEI ۲':k==='imei1'?'سریال / IMEI ۱':'IMEI / سریال'}</button>`;
 // the last digit of a real IMEI is a Luhn check digit, so a misread is rejected
 const isImei=v=>/^\d{15}$/.test(v)&&[...v].reduce((a,d,i)=>{const n=+d*(i%2?2:1);return a+(n>9?n-9:n)},0)%10===0;
 async function scan(key,el){
   const box=el.closest('form,main'),field=k=>box.querySelector(`[data-f="${k}"],[name="${k}"]`);
-  if(!('BarcodeDetector' in window)||!navigator.mediaDevices?.getUserMedia)return toast('این مرورگر اسکنر ندارد؛ با Chrome روی گوشی اندروید امتحان کنید');
   const d=document.createElement('dialog');d.id='scanner';
   d.innerHTML='<h3>بارکد را جلوی دوربین بگیرید</h3><video autoplay muted playsinline></video><p class="muted">IMEI خودکار ثبت می‌شود. برای دیدن بارکد آن، روی گوشی <bdi>*#06#</bdi> را بگیرید.</p><p class="muted" id="seen">بارکد را ۱۰ تا ۲۰ سانتی‌متر دورتر و بدون انعکاس نور نگه دارید.</p><input type="range" id="zoom" aria-label="زوم" hidden><div id="found"></div><label class="btn alt wide">📸 عکس گرفتن از بارکد<input type="file" id="shot" accept="image/*" capture="environment" hidden></label><div class="actions"><button type="button" class="btn alt" id="torch" hidden>چراغ</button><button type="button" class="btn alt" id="stop">بستن</button></div>';
   document.body.append(d);d.showModal();
@@ -774,30 +856,24 @@ async function scan(key,el){
     values.forEach(([k,v])=>put(k,v));navigator.vibrate?.(120);d.close();
     toast(values.length>1?'هر دو IMEI ثبت شد':'ثبت شد: '+values[0][1]);
   };
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
-    if(closed)return stream.getTracks().forEach(t=>t.stop());
-    // leave out retail (EAN/UPC) codes: a phone box has them next to the IMEI
-    const wanted=['code_128','code_39','itf','qr_code','data_matrix','pdf417'];
-    const have=await BarcodeDetector.getSupportedFormats();
-    const detector=new BarcodeDetector({formats:wanted.filter(f=>have.includes(f))});
-    const video=d.querySelector('video');video.srcObject=stream;await video.play();
-    const track=stream.getVideoTracks()[0];
-    const can=track.getCapabilities?.()||{},set=o=>track.applyConstraints({advanced:[o]}).catch(()=>{});
-    if(can.focusMode?.includes('continuous'))set({focusMode:'continuous'});
-    if(can.zoom){
-      const z=d.querySelector('#zoom');z.hidden=false;z.min=can.zoom.min;z.max=Math.min(can.zoom.max,6);z.step=can.zoom.step||0.1;
-      z.value=Math.min(2,+z.max);set({zoom:+z.value});z.oninput=()=>set({zoom:+z.value});
-    }
-    if(can.torch){
-      const t=d.querySelector('#torch');let on=false;t.hidden=false;
-      t.onclick=()=>track.applyConstraints({advanced:[{torch:on=!on}]}).catch(()=>{});
-    }
+  const video=d.querySelector('video'),canvas=document.createElement('canvas'),note=m=>d.querySelector('#seen').textContent=m;
+  // the phone's own detector (more barcode types), when the browser has one
+  let detector=null;
+  const native=async()=>{
+    try{
+      // leave out retail (EAN/UPC) codes: a phone box has them next to the IMEI
+      const have=await BarcodeDetector.getSupportedFormats();
+      const formats=['code_128','code_39','itf','qr_code','data_matrix','pdf417'].filter(f=>have.includes(f));
+      if(formats.length)detector=new BarcodeDetector({formats});
+    }catch(e){}
+  };
     // don't hand the first IMEI back again when scanning for the second one
     const skip=key==='imei2'?en(field('imei1')?.value).replace(/\s/g,''):'';
     const imeis=[],serials=new Set();let since=0;
     const read=async source=>{
-      const codes=(await detector.detect(source)).sort((a,b)=>(a.boundingBox?.y||0)-(b.boundingBox?.y||0));
+      let found=[];
+      if(detector)try{found=await detector.detect(source)}catch(e){detector=null}
+      const codes=[...found,...decode128(source,canvas)].sort((a,b)=>(a.boundingBox?.y||0)-(b.boundingBox?.y||0));
       for(const code of codes){
         const value=code.rawValue.trim().replace(/^(IMEI\d?|S\/?N)\s*[:：]?\s*/i,'');
         // some phones add text or a software version around the number, e.g. 35…/01
@@ -832,18 +908,129 @@ async function scan(key,el){
     };
     const tick=async()=>{
       if(closed)return;
-      try{await read(video)}catch(x){d.querySelector('#seen').textContent='خطای اسکنر: '+x.message}
+      try{await read(video)}catch(x){note('خطای اسکنر: '+x.message)}
       if(!closed&&!finish())timer=setTimeout(tick,200);
     };
+  // the photo button keeps working even if the live camera can't be opened
+  await native();
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
+    if(closed)return stream.getTracks().forEach(t=>t.stop());
+    video.srcObject=stream;await video.play();
+    const track=stream.getVideoTracks()[0];
+    const can=track.getCapabilities?.()||{},set=o=>track.applyConstraints({advanced:[o]}).catch(()=>{});
+    if(can.focusMode?.includes('continuous'))set({focusMode:'continuous'});
+    if(can.zoom){
+      const z=d.querySelector('#zoom');z.hidden=false;z.min=can.zoom.min;z.max=Math.min(can.zoom.max,6);z.step=can.zoom.step||0.1;
+      z.value=Math.min(2,+z.max);set({zoom:+z.value});z.oninput=()=>set({zoom:+z.value});
+    }
+    if(can.torch){
+      const t=d.querySelector('#torch');let on=false;t.hidden=false;
+      t.onclick=()=>set({torch:on=!on});
+    }
     tick();
   }catch(e){
-    if(!closed){d.close();toast(e.name==='NotAllowedError'?'اجازه‌ی دوربین داده نشده است':'دوربین باز نشد')}
+    if(closed)return;
+    video.hidden=true;
+    note((e.name==='NotAllowedError'?'اجازه‌ی دوربین داده نشده. از تنظیمات مرورگر اجازه بدهید،':'دوربین زنده باز نشد ('+e.name+')؛')+' یا از دکمه‌ی عکس استفاده کنید.');
   }
 }
 
+/* daily sales target */
+const target=()=>db.target||(db.target={phones:2});
+const phonesOn=day=>db.sales.filter(s=>s.date===day).reduce((a,s)=>a+s.lines.filter(l=>l.cat==='گوشی').length,0);
+function targetCard(){
+  const goal=target().phones,n=phonesOn(iso()),pct=Math.min(100,Math.round(n/goal*100));
+  let streak=n>=goal?1:0;while(phonesOn(addDays(-(streak+(n>=goal?0:1))))>=goal)streak++;
+  const days=Array.from({length:7},(_,i)=>addDays(i-6));
+  return `<div class="card tap goal" data-a="editTarget"><div class="ring" style="--p:${pct}"><b>${fa(n)}/${fa(goal)}</b></div><div><h3>تارگت فروش امروز</h3><p class="muted">${n>=goal?'🎉 تارگت امروز زده شد':fa(goal-n)+' موبایل دیگر تا تارگت'}${streak>1?' · '+fa(streak)+' روز پشت سر هم':''}</p><div class="dots">${days.map(d=>`<i class="${phonesOn(d)>=goal?'on':''}" title="${jd(d)}"></i>`).join('')}</div></div></div>`;
+}
+function editTarget(){
+  form('تارگت فروش روزانه',[['phones','تعداد موبایل در روز','money',target().phones]],o=>{db.target={phones:num(o.phones)||1};setTimeout(()=>dlg.close(),20)});
+}
+
+/* a line a day from classic Persian poetry and proverbs */
+const QUOTES=[
+['توانا بود هر که دانا بود','فردوسی'],
+['نابرده رنج گنج میسر نمی‌شود\nمزد آن گرفت جان برادر که کار کرد','سعدی'],
+['به راه بادیه رفتن به از نشستن باطل\nکه گر مراد نیابم به قدر وسع بکوشم','سعدی'],
+['دوست دارد یار این آشفتگی\nکوشش بیهوده به از خفتگی','مولوی'],
+['آب کم جو تشنگی آور به دست\nتا بجوشد آبت از بالا و پست','مولوی'],
+['یوسف گمگشته بازآید به کنعان غم مخور\nکلبهٔ احزان شود روزی گلستان غم مخور','حافظ'],
+['صبر و ظفر هر دو دوستان قدیمند\nبر اثر صبر نوبت ظفر آید','حافظ'],
+['گویند سنگ لعل شود در مقام صبر\nآری شود ولیک به خون جگر شود','حافظ'],
+['تو پای به راه در نه و هیچ مپرس\nخود راه بگویدت که چون باید رفت','عطار'],
+['تو نیکی می‌کن و در دجله انداز\nکه ایزد در بیابانت دهد باز','سعدی'],
+['چو دخلت نیست خرج آهسته‌تر کن','سعدی'],
+['اندک‌اندک خیلی شود و قطره‌قطره سیلی گردد','سعدی'],
+['رهرو آن نیست که گه تند و گهی خسته رود\nرهرو آن است که آهسته و پیوسته رود','شعر مشهور'],
+['کار نیکو کردن از پر کردن است','ضرب‌المثل'],
+['از تو حرکت، از خدا برکت','ضرب‌المثل'],
+['مشکلی نیست که آسان نشود\nمرد باید که هراسان نشود','شعر مشهور']];
+let quoteShift=0;
+function quoteCard(){
+  const day=Math.floor(new Date(iso()+'T12:00')/864e5),[t,who]=QUOTES[(day+quoteShift)%QUOTES.length];
+  return `<div class="card quote tap" data-a="nextQuote"><span class="muted">✨ انگیزه‌ی امروز</span><p>${esc(t).replace(/\n/g,'<br>')}</p><span class="muted">${who}</span></div>`;
+}
+
+/* light / dark / follow the phone */
+const THEME='saren-theme',THEMES={auto:'خودکار',light:'روشن',dark:'تیره'};
+const darkQuery=matchMedia('(prefers-color-scheme: dark)');
+const theme=()=>{try{return localStorage.getItem(THEME)||'auto'}catch(e){return'auto'}};
+function paint(){
+  const t=theme(),dark=t==='dark'||(t==='auto'&&darkQuery.matches);
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=dark?'#0d1124':'#304FFF';
+}
+darkQuery.addEventListener?.('change',paint);
+function setTheme(t){try{localStorage.setItem(THEME,t)}catch(e){}paint();render()}
+function themeCard(){
+  return `<div class="card"><h3>ظاهر برنامه</h3><div class="chips">${Object.entries(THEMES).map(([k,v])=>`<button class="chip ${theme()===k?'on':''}" data-a="setTheme" data-id="${k}">${v}</button>`).join('')}</div><p class="muted">نسخه ۱۰</p></div>`;
+}
+
+/* AI assistant (free public service, no key). Only totals and stock are sent, never customers */
+const AI_URL='https://text.pollinations.ai/openai';
+const chat=[];let thinking=false;
+function shopFacts(){
+  const today=iso(),month=db.sales.filter(s=>jmonth(s.date)===jmonth(today)),stock=db.items.filter(x=>!x.sold);
+  const models=group(stock,itemName,()=>1).map(([n,c])=>`${n} (${c} عدد، ${stock.find(x=>itemName(x)===n).price} تومان)`);
+  return `تاریخ: ${jd(today)}. تارگت روزانه: ${target().phones} موبایل. موبایل فروخته‌شده امروز: ${phonesOn(today)}. فروش امروز: ${sum(db.sales.filter(s=>s.date===today),total)} تومان. فروش این ماه: ${sum(month,total)} تومان. سود خالص ماه: ${netProfit(jmonth(today))} تومان. طلب از مشتریان: ${sum(db.sales,due)} تومان. موجودی: ${models.join('؛ ')||'خالی'}.`;
+}
+const ASKS=['برای رسیدن به تارگت امروز چه کار کنم؟','یک کپشن اینستاگرام برای موجودی مغازه بنویس','وضعیت فروش این ماه را تحلیل کن'];
+function assistant(){
+  return `<div class="chips">${ASKS.map((a,i)=>`<button class="chip" data-a="askQuick" data-id="${i}">${a}</button>`).join('')}</div>
+  <div id="chat">${chat.map(m=>`<div class="msg ${m.role}">${esc(m.content).replace(/\n/g,'<br>')}</div>`).join('')||'<p class="empty">سؤالت درباره‌ی فروش، مشتری یا تبلیغ مغازه را بپرس.</p>'}${thinking?'<div class="msg assistant">در حال فکر کردن…</div>':''}</div>
+  <form id="ask"><input name="t" placeholder="بنویس…" autocomplete="off"><button class="btn">ارسال</button></form>
+  <p class="muted">سرویس رایگان اینترنتی است و ممکن است گاهی در دسترس نباشد. فقط جمع فروش و موجودی انبار فرستاده می‌شود، نه اطلاعات مشتری‌ها. جواب‌ها را خودت بررسی کن.</p>`;
+}
+async function ask(text){
+  if(!text.trim()||thinking)return;
+  chat.push({role:'user',content:text.trim()});thinking=true;const show=()=>{if(tab==='ai'){render();$('#chat').lastElementChild?.scrollIntoView({block:'center'})}};show();
+  const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),45000);
+  try{
+    const res=await fetch(AI_URL,{method:'POST',signal:stop.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'openai',messages:[
+      {role:'system',content:'تو دستیار فروش مغازه‌ی موبایل «سارن» در مشهد هستی. کوتاه، کاربردی و فارسی جواب بده. اگر چیزی را نمی‌دانی بگو. اطلاعات مغازه: '+shopFacts()},
+      ...chat.slice(-8)]})});
+    if(!res.ok)throw new Error(res.status);
+    const answer=(await res.json()).choices?.[0]?.message?.content;
+    if(!answer)throw new Error('empty');
+    chat.push({role:'assistant',content:answer});
+  }catch(e){
+    chat.push({role:'assistant',content:'جواب نگرفتم. اینترنت را بررسی کن (شاید فیلترشکن لازم باشد) و کمی بعد دوباره بپرس.'});
+  }
+  clearTimeout(timer);thinking=false;show();
+}
+function wireAsk(){$('#ask').onsubmit=e=>{e.preventDefault();ask(e.target.t.value)}}
+
+/* feel like a phone app: drag a sheet down to close it, a small buzz on the tab bar */
+let pull=null;
+addEventListener('touchstart',e=>{const d=e.target.closest?.('dialog');pull=d&&d.scrollTop<=0&&!e.target.closest('canvas,input,select,textarea')?{d,y:e.touches[0].clientY}:null},{passive:true});
+addEventListener('touchend',e=>{if(pull&&e.changedTouches[0].clientY-pull.y>110){pull.d===dlg?closeSheet():pull.d.close()}pull=null},{passive:true});
+addEventListener('click',e=>{if(e.target.closest?.('nav button'))navigator.vibrate?.(8)},true);
+
 /* views */
 let tab='home',q='';
-const TABS={home:'داشبورد',customers:'مشتری‌ها',pipeline:'قیف',sales:'فروش',stock:'انبار',tasks:'کارها',check:'تست خرید',supplier:'همکار',expenses:'هزینه‌ها',reports:'گزارش',backup:'تنظیمات'};
+const TABS={home:'داشبورد',customers:'مشتری‌ها',pipeline:'قیف',sales:'فروش',stock:'انبار',tasks:'کارها',check:'تست خرید',ai:'دستیار',supplier:'همکار',expenses:'هزینه‌ها',reports:'گزارش',backup:'تنظیمات'};
 const match=s=>en(s).toLowerCase().includes(en(q).toLowerCase());
 const searchBox=(p,add,label)=>`<div class="row" style="margin-bottom:10px"><button class="btn" data-a="${add}">+ ${label}</button>${add==='newItem'?'<button class="btn alt" data-a="bulkAdd">افزودن گروهی</button><button class="btn alt" data-a="bulkPrice">قیمت گروهی</button><button class="btn alt" data-a="priceList">لیست قیمت</button><button class="btn alt" data-a="selectStock">انتخاب گروهی</button>':''}</div><input class="search" id="q" placeholder="${p}" value="${esc(q)}">`;
 function list(){
@@ -886,6 +1073,7 @@ function home(){
   <div><p>فروش امروز</p><b>${money(sum(db.sales.filter(s=>s.date===today),total))}</b><p>${tasksNow.length?fa(tasksNow.length)+' کار منتظر شماست':'کار عقب‌افتاده‌ای ندارید'}</p></div></div>
   <div class="quick">${quick('newSale','sales','فروش جدید')}${quick('newCustomer','customers','مشتری جدید')}${quick('newItem','stock','کالای جدید')}${quick('newDeal','pipeline','فرصت جدید')}</div>
   <button class="card tap row wide-tile" data-a="go" data-id="check">${icon('check')}<span>تست خرید گوشی کارکرده (اندروید و آیفون)</span></button>
+  ${targetCard()}${quoteCard()}
   ${stale?'<div class="card row"><span>پشتیبان امروز گرفته نشده</span><button class="btn" data-a="shareBackup">ارسال به تلگرام</button></div>':''}
   <div class="stats">${stat('sales','فروش این ماه',money(sum(month,total)),'sales')}${stat('reports','سود ناخالص ماه',money(sum(month,profit)),'reports')}${stat('tasks','طلب از مشتری‌ها',money(sum(db.sales,due)),'sales')}${stat('expenses','سود خالص ماه',money(netProfit(jmonth(today))),'expenses')}${stat('pipeline','فرصت‌های باز',fa(open_.length),'pipeline')}${stat('stock','موجودی انبار',fa(stock.length)+' کالا','stock')}${stat('backup','سرمایه انبار',money(sum(stock,x=>x.buy)),'stock')}</div>
   <div class="grid2">${week()}
@@ -908,6 +1096,8 @@ function search(){
   };
 }
 function render(){
+  // slide the page in only when the tab changes
+  if(render.tab!==tab){const m=$('#view');m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');render.tab=tab}
   $('#title').textContent=TABS[tab];
   const btn=k=>`<button class="${k===tab?'on':''} ${['home','customers','tasks'].includes(k)?'':'extra'}" style="order:${['home','customers','','tasks'].indexOf(k)+1||9}" data-a="go" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`;
   const inMore=!['home','customers','tasks'].includes(tab);
@@ -919,12 +1109,13 @@ function render(){
   else if(tab==='reports')v.innerHTML=reports();
   else if(tab==='check'){const c=curCheck();if(c){v.innerHTML=checkForm(c);wireCheck(c)}else v.innerHTML=checkList()}
   else if(tab==='expenses')v.innerHTML=expenses();
+  else if(tab==='ai'){v.innerHTML=assistant();wireAsk()}
   else if(tab==='supplier'){
     v.innerHTML=`<div class="row top"><button class="btn" data-a="pasteSupplier">چسباندن لیست جدید</button><button class="btn alt" data-a="priceList" data-id="supplier">ساخت لیست قیمت</button></div><p class="muted">این‌ها جزو انبار و سرمایه‌ی شما نیستند. آخرین به‌روزرسانی: ${jd(db.supplierDate)}</p><input class="search" id="q" placeholder="جستجوی مدل" value="${esc(q)}"><div id="list"></div>`;
     const draw=()=>$('#list').innerHTML=supplierList()||'<p class="empty">لیستی ثبت نشده.</p>';
     draw();$('#q').oninput=e=>{q=e.target.value;draw()};
   }
-  else if(tab==='backup')v.innerHTML=`<div class="card"><p>اطلاعات فقط روی همین دستگاه ذخیره می‌شود. مرتب پشتیبان بگیرید و فایل را جای امنی نگه دارید.</p><p class="muted">آخرین پشتیبان: ${jd(db.lastBackup)}</p><div class="actions"><button class="btn" data-a="shareBackup">ارسال پشتیبان به تلگرام</button><button class="btn alt" data-a="export">دانلود پشتیبان</button><button class="btn alt" data-a="csv">خروجی اکسل مشتری‌ها (CSV)</button></div></div><div class="card"><label>بازیابی یا انتقال از دستگاه دیگر<input type="file" id="imp" accept=".json,.txt,application/json,text/plain"></label></div><div class="card"><h3>قفل برنامه</h3><p class="muted">اگر رمز را فراموش کنید باید داده‌ی مرورگر را پاک و از پشتیبان بازیابی کنید.</p><div class="actions"><button class="btn alt" data-a="setPin">${localStorage.getItem(PIN)?'تغییر یا حذف رمز':'تعیین رمز'}</button></div></div>`;
+  else if(tab==='backup')v.innerHTML=themeCard()+`<div class="card"><p>اطلاعات فقط روی همین دستگاه ذخیره می‌شود. مرتب پشتیبان بگیرید و فایل را جای امنی نگه دارید.</p><p class="muted">آخرین پشتیبان: ${jd(db.lastBackup)}</p><div class="actions"><button class="btn" data-a="shareBackup">ارسال پشتیبان به تلگرام</button><button class="btn alt" data-a="export">دانلود پشتیبان</button><button class="btn alt" data-a="csv">خروجی اکسل مشتری‌ها (CSV)</button></div></div><div class="card"><label>بازیابی یا انتقال از دستگاه دیگر<input type="file" id="imp" accept=".json,.txt,application/json,text/plain"></label></div><div class="card"><h3>قفل برنامه</h3><p class="muted">اگر رمز را فراموش کنید باید داده‌ی مرورگر را پاک و از پشتیبان بازیابی کنید.</p><div class="actions"><button class="btn alt" data-a="setPin">${localStorage.getItem(PIN)?'تغییر یا حذف رمز':'تعیین رمز'}</button></div></div>`;
   else{
     const [p,a,l]={customers:['نام یا شماره','newCustomer','مشتری'],stock:['مدل، IMEI، رنگ','newItem','کالا'],sales:['شماره، مشتری، مدل، IMEI','newSale','فروش']}[tab];
     v.innerHTML=searchBox(p,a,l)+'<div id="list"></div>';
@@ -945,7 +1136,7 @@ const actions={
   newTask:()=>editTask(),editTask:i=>editTask(db.tasks.find(t=>t.id===i)),
   delTask:i=>{if(confirm('این کار حذف شود؟')){db.tasks=db.tasks.filter(t=>t.id!==i);store.del('task:'+i);save();if(dlg.open)dlg.close();render()}},
   add:()=>open(`<h3>افزودن</h3><div class="quick sheet">${[['newSale','sales','فروش'],['newCustomer','customers','مشتری'],['newItem','stock','کالا'],['bulkAdd','stock','گروهی'],['newDeal','pipeline','فرصت'],['newTask','tasks','کار من'],['newExpense','expenses','هزینه'],['go','check','تست خرید']].map(([a,k,t])=>`<button data-a="${a==='go'?'goClose':a}" data-id="${a==='go'?k:''}">${icon(k)}<span>${t}</span></button>`).join('')}</div>`),
-  more:()=>open(`<h3>بیشتر</h3><div class="quick sheet">${['check','pipeline','sales','stock','supplier','expenses','reports','backup'].map(k=>`<button data-a="goClose" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`).join('')}</div>`),
+  more:()=>open(`<h3>بیشتر</h3><div class="quick sheet">${['ai','check','pipeline','sales','stock','supplier','expenses','reports','backup'].map(k=>`<button data-a="goClose" data-id="${k}">${icon(k)}<span>${TABS[k]}</span></button>`).join('')}</div>`),
   goClose:i=>{dlg.close();actions.go(i)},
   message,copy,sms:i=>location.href=`sms:${cust(i).phone}?body=${encodeURIComponent($('#msg').value)}`,
   telegram:i=>{copy();window.open('https://t.me/+'+intl(cust(i).phone),'_blank','noopener')},
@@ -974,7 +1165,8 @@ Object.assign(actions,{
   supDel:i=>{if(confirm('از لیست همکار حذف شود؟')){db.supplier=db.supplier.filter(x=>x.id!==i);save();render()}},
   sendText:()=>{const text=$('#msg').value;if(navigator.share)navigator.share({text}).catch(()=>{});else copy()}
 });
-Object.assign(actions,checkActions,{scan});
+Object.assign(actions,checkActions,{scan,editTarget,setTheme,nextQuote:()=>{quoteShift++;render()},askQuick:i=>ask(ASKS[i])});
+paint();
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)actions[el.dataset.a](el.dataset.id,el)});
 document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files[0])importData(e.target.files[0])});
 document.addEventListener('dragstart',e=>{const c=e.target.closest?.('.deal');if(c)e.dataTransfer.setData('text',c.dataset.id)});
