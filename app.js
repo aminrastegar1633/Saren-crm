@@ -703,7 +703,7 @@ function checkForm(c){
   <label>قیمت نهایی (تومان)<input data-f="price" inputmode="numeric" value="${esc(c.f.price)}"></label><p class="muted" id="priceHint"></p>
   ${inputs(c,[['method','روش پرداخت']])}
   ${[['sign1','امضای فروشنده'],['sign2','امضای کارشناس']].map(([k,l])=>`<div class="row"><span>${l}</span><button class="btn alt" data-a="clearSign" data-id="${k}">پاک کردن</button></div><canvas class="sign" data-sign="${k}" width="600" height="200"></canvas>`).join('')}</div>
-  <div class="actions"><button class="btn" data-a="checkToStock">${c.itemId&&item(c.itemId)?'در انبار ثبت شده ✓':'ثبت در انبار'}</button><button class="btn alt" data-a="printCheck">چاپ / PDF</button><button class="btn red" data-a="delCheck">حذف این تست</button></div>`;
+  <div class="actions"><button class="btn" data-a="checkToStock">${c.itemId&&item(c.itemId)?'در انبار ثبت شده ✓':'ثبت در انبار'}</button><button type="button" class="btn" data-a="printCert">✨ گواهی تست برای مشتری (PDF)</button><button class="btn alt" data-a="printCheck">فرم خرید داخلی (PDF)</button><button class="btn red" data-a="delCheck">حذف این تست</button></div>`;
 }
 function checkStatus(c){
   $('#prog').textContent=fa(okCount(c))+' از '+fa(parts(c.os).length)+(bad(c).length?' · '+fa(bad(c).length)+' ایراد':'');
@@ -731,6 +731,33 @@ function checkPrint(c){
   <p>☑ سالم · ☒ ایراد · ☐ بررسی نشده</p><div><b>نکته‌ها:</b> ${esc(c.f.notes)}</div><div><b>تصمیم:</b> ${esc(c.decision)}</div><div><b>قیمت نهایی:</b> ${num(c.f.price)?money(num(c.f.price)):''}</div>${row(['method','روش پرداخت'])}
   <div class="two">${[['sign1','امضای فروشنده'],['sign2','امضای کارشناس']].map(([k,l])=>`<div>${l}<br>${c[k]?`<img src="${c[k]}" alt="">`:''}</div>`).join('')}</div></div>`;
 }
+/* test certificate to show a customer: no seller details, purchase price or private notes */
+const CERT_GROUPS=[['ظاهر و نمایشگر',['body','screen','touch','liquid']],['باتری و کلیدها',['battery','charge','buttons','vibe']],['ارتباطات',['sim','wifi','gps','nfc']],['صدا',['speaker','mic','ear']],['دوربین',['backcam','frontcam','flash']],['حسگر و عملکرد',['sensors','bio','perf']],['اصالت و امنیت',['lockacc','imeireg']]];
+function certHtml(c){
+  const all=parts(c.os),labels=Object.fromEntries(all),state=k=>c.items[k]?.s||0;
+  const good=all.filter(([k])=>state(k)===1).length,faults=bad(c).length,left=all.length-good-faults;
+  const tone=faults?'bad':left?'part':'good';
+  const verdict=faults?fa(faults)+' مورد دارای ایراد':left?fa(left)+' مورد بررسی نشده':'همه‌ی موارد سالم';
+  const pct=Math.round(good/all.length*100),battery=Math.min(num(en(c.f.battery).replace(/[%٪]/g,'')),100);
+  const spec=(k,v,ltr)=>v?`<div><span>${k}</span><b${ltr?' dir="ltr"':''}>${esc(v)}</b></div>`:'';
+  const group_=([title,keys])=>`<section><h4>${title}</h4>${keys.map(k=>{const n=state(k),note=c.items[k]?.note;return `<div class="it s${n}"><i>${n===1?'✓':n===2?'!':'–'}</i><span>${labels[k]}${n===2&&note?`<small>${esc(note)}</small>`:''}</span><em>${n===1?'سالم':n===2?'ایراد':'بررسی نشده'}</em></div>`}).join('')}</section>`;
+  return `<style>@page{size:A4;margin:0}</style><div class="cert">
+  <div class="chead"><div><img src="logo.png" alt="SAREN"><p>فروشگاه موبایل سارن</p></div><div class="ttl"><h1>گواهی تست دستگاه</h1><p>شماره <bdi dir="ltr">SR-${c.id.slice(-6).toUpperCase()}</bdi> · تاریخ ${jd(c.date)}</p></div></div>
+  <div class="top"><div class="device"><span class="os">${OSN[c.os]}</span><h2 dir="auto">${esc(c.f.model)||'دستگاه'}</h2><div class="specs">${spec('حافظه / رنگ',c.f.spec)}${spec('سلامت باتری',battery?fa(battery)+'٪':'')}${spec('IMEI ۱',c.f.imei1,true)}${spec('IMEI ۲',c.f.imei2,true)}</div></div>
+  <div class="score ${tone}"><div class="gauge" style="--p:${pct}"><div><b>${fa(good)}</b><span>از ${fa(all.length)}</span></div></div><strong>${verdict}</strong></div></div>
+  <div class="groups">${CERT_GROUPS.map(group_).join('')}</div>
+  <div class="sign"><p>این گواهی وضعیت دستگاه را در تاریخ بررسی و بر اساس موارد بالا نشان می‌دهد.</p><div class="expert"><span>کارشناس</span><b>${esc(c.f.expert)}</b>${c.sign2?`<img src="${c.sign2}" alt="">`:''}</div><div class="stamp"><b>SAREN</b><span>تست شده</span></div></div>
+  <footer><span>${SHOP.addr}</span><span dir="ltr">${SHOP.tel}</span></footer></div>`;
+}
+// the document title becomes the suggested PDF file name
+async function printDoc(html,name){
+  let p=$('.print');if(!p){p=document.createElement('div');p.className='print';document.body.append(p)}
+  p.innerHTML=html;
+  await Promise.all([...p.querySelectorAll('img')].map(i=>i.decode().catch(()=>{})));await document.fonts.ready;
+  const old=document.title;document.title=name.replace(/[^\p{L}\p{N} ._-]/gu,' ').trim();
+  addEventListener('afterprint',()=>{document.title=old},{once:true});
+  print();
+}
 const checkActions={
   newCheck,openCheck:i=>{checkId=i;render();scrollTo(0,0)},closeCheck:()=>{db.checks=db.checks.filter(c=>!blank(c));save();checkId=null;render()},
   mark:(v,el)=>{
@@ -740,7 +767,13 @@ const checkActions={
   decide:(d,el)=>{const c=curCheck();c.decision=c.decision===d?'':d;save();el.parentNode.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.id===c.decision))},
   clearSign:k=>{const cv=$(`[data-sign="${k}"]`);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);curCheck()[k]='';save()},
   delCheck:()=>{if(confirm('این تست و مشخصات فروشنده برای همیشه حذف شود؟')){db.checks=db.checks.filter(c=>c.id!==checkId);checkId=null;save();render()}},
-  printCheck:()=>{let p=$('.print');if(!p){p=document.createElement('div');p.className='print';document.body.append(p)}p.innerHTML=checkPrint(curCheck());print()},
+  printCheck:()=>{const c=curCheck();printDoc(checkPrint(c),'SAREN فرم خرید '+(c.f.model||''))},
+  printCert:()=>{
+    const c=curCheck(),left=parts(c.os).length-okCount(c);
+    if(!c.f.model?.trim())return toast('اول مدل دستگاه را وارد کنید');
+    if(left&&!confirm(fa(left)+' مورد تست نشده و در گواهی «بررسی نشده» می‌آید. ادامه می‌دهید؟'))return;
+    printDoc(certHtml(c),'SAREN گواهی تست '+c.f.model);
+  },
   checkToStock:()=>{
     const c=curCheck(),price=num(c.f.price),imei=en(c.f.imei1).replace(/\s/g,'');
     if(c.itemId&&item(c.itemId))return toast('قبلاً در انبار ثبت شده');
@@ -985,7 +1018,7 @@ function paint(){
 darkQuery.addEventListener?.('change',paint);
 function setTheme(t){try{localStorage.setItem(THEME,t)}catch(e){}paint();render()}
 function themeCard(){
-  return `<div class="card"><h3>ظاهر برنامه</h3><div class="chips">${Object.entries(THEMES).map(([k,v])=>`<button class="chip ${theme()===k?'on':''}" data-a="setTheme" data-id="${k}">${v}</button>`).join('')}</div><p class="muted">نسخه ۱۰</p></div>`;
+  return `<div class="card"><h3>ظاهر برنامه</h3><div class="chips">${Object.entries(THEMES).map(([k,v])=>`<button class="chip ${theme()===k?'on':''}" data-a="setTheme" data-id="${k}">${v}</button>`).join('')}</div><p class="muted">نسخه ۱۱</p></div>`;
 }
 
 /* AI assistant (free public service, no key). Only totals and stock are sent, never customers */

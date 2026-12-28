@@ -142,3 +142,34 @@ main.enter{animation:in .28s ease}@keyframes in{from{opacity:0;transform:transla
 [data-theme=dark] dialog::before{background:#ffffff30}
 [data-theme=dark] canvas.sign{background:#fff}
 @media print{[data-theme=dark]{--navy:#101736;--muted:#656e93}[data-theme=dark] body{background:#fff}}
+
+/* test certificate (printed to PDF) */
+.cert{--ink:#101736;--soft:#656e93;--line:#e4e8f6;--blue:#304FFF;box-sizing:border-box;width:100%;max-width:210mm;margin:auto;color:var(--ink);font-family:Mirta,Vazirmatn,Tahoma,sans-serif;font-size:10pt;line-height:1.6;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cert .chead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;padding:9mm 11mm 17mm;color:#fff;background:linear-gradient(120deg,#101a5c,#304FFF 70%,#5b74ff);border-radius:0 0 9mm 9mm}
+.cert .chead img{height:11mm;width:auto;display:block}.cert .chead p{font-size:9pt;opacity:.85}
+.cert .ttl{text-align:end}.cert h1{font:19pt/1.5 Mirta,sans-serif}
+.cert .top{display:flex;gap:4mm;margin:-11mm 9mm 4mm;position:relative}
+.cert .device,.cert .score{background:#fff;border:1px solid var(--line);border-radius:6mm;box-shadow:0 3mm 8mm #1f2d6e1a;padding:4mm 5mm}
+.cert .device{flex:1;min-width:0}.cert .os{font-size:8.5pt;color:var(--blue);background:#eef1ff;border-radius:99px;padding:.5mm 3mm}
+.cert h2{font:17pt/1.7 Mirta,sans-serif;text-align:right}
+.cert .specs{display:grid;grid-template-columns:1fr 1fr;gap:1.5mm 4mm}.cert .specs span{display:block;font-size:8pt;color:var(--soft)}.cert .specs b{display:block;text-align:right;overflow-wrap:anywhere}
+.cert .score{--c:#0b8f6a;width:46mm;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2mm;text-align:center}
+.cert .score.part{--c:#b86e00}.cert .score.bad{--c:#d9385e}.cert .score strong{color:var(--c);font-weight:400}
+.cert .gauge{width:28mm;height:28mm;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#0b8f6a calc(var(--p)*1%),var(--line) 0)}
+.cert .gauge>div{width:22mm;height:22mm;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.3}
+.cert .gauge b{font-size:19pt;font-weight:400}.cert .gauge span{font-size:8pt;color:var(--soft)}
+.cert .groups{columns:2;column-gap:4mm;margin:0 9mm}
+.cert section{break-inside:avoid;border:1px solid var(--line);border-radius:4mm;margin-bottom:3mm;overflow:hidden}
+.cert h4{margin:0;border:0;padding:1.2mm 4mm;background:#eef1ff;color:var(--blue);font:10.5pt Mirta,sans-serif}
+.cert .it{--c:#8b93b3;display:flex;align-items:center;gap:2.5mm;padding:.9mm 4mm;border-top:1px solid #f0f2fa}
+.cert .it.s1{--c:#0b8f6a}.cert .it.s2{--c:#d9385e;background:#fff3f6}
+.cert .it i{width:4.4mm;height:4.4mm;flex:none;border-radius:50%;background:var(--c);color:#fff;font:700 7.5pt/4.4mm system-ui,sans-serif;text-align:center}
+.cert .it span{flex:1;min-width:0}.cert .it small{display:block;font-size:8pt;color:var(--c)}.cert .it em{font-style:normal;font-size:8.5pt;color:var(--c)}
+.cert .sign{display:flex;align-items:center;gap:5mm;margin:1mm 9mm 3mm;break-inside:avoid}.cert .sign p{flex:1;font-size:8.5pt;color:var(--soft)}
+.cert .expert{min-width:40mm;border-bottom:1px dashed #b9c0da;text-align:center;min-height:18mm}.cert .expert span{display:block;font-size:8pt;color:var(--soft)}.cert .expert b{font-weight:400}.cert .expert img{display:block;width:36mm;height:auto;margin:auto}
+.cert .stamp{width:24mm;height:24mm;flex:none;border-radius:50%;border:.7mm double var(--blue);outline:.3mm solid var(--blue);outline-offset:-2mm;color:var(--blue);display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-12deg);line-height:1.4}
+.cert .stamp b{font:700 9pt system-ui,sans-serif;letter-spacing:.5mm}.cert .stamp span{font-size:8pt}
+.cert footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 9mm;padding:2.5mm 0 4mm;border-top:.6mm solid var(--blue);font-size:8.5pt;color:var(--soft)}
+.cert{display:flex;flex-direction:column}.cert footer{margin-top:auto}
+.cert .it{padding-block:1.3mm}
+@media print{.print:has(.cert){padding:0}.cert{min-height:295mm}}
